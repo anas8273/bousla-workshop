@@ -149,7 +149,7 @@ export const StationClassroom: React.FC<StationClassroomProps> = ({
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-4xl space-y-6">
       {/* Living Diorama + Real-Time Soundwave Visualizer */}
       <div className="studio-card overflow-hidden rounded-3xl">
-        <div className="relative h-60 sm:h-72 w-full overflow-hidden">
+        <div className="relative flex min-h-60 sm:min-h-72 w-full flex-col justify-between gap-5 overflow-hidden">
           <img
             src="/media/scene-classroom-chaos.jpg"
             aria-hidden={isCalm}
@@ -174,7 +174,7 @@ export const StationClassroom: React.FC<StationClassroomProps> = ({
           />
 
           {/* Live Soundwave HUD Overlay */}
-          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="relative mx-4 mt-4 flex flex-wrap items-center justify-between gap-2">
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-lg backdrop-blur-md transition-colors duration-500 ${
                 isCalm ? 'bg-teal-400/90 text-[#060B1E]' : 'bg-amber-400/90 text-[#060B1E]'
@@ -191,8 +191,8 @@ export const StationClassroom: React.FC<StationClassroomProps> = ({
             </div>
           </div>
 
-          <div className="absolute inset-x-0 bottom-0 p-6">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/35 bg-teal-400/15 px-3 py-1 text-xs font-bold text-teal-200 backdrop-blur-md">
+          <div className="relative px-4 pb-5 sm:px-6 sm:pb-6">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/35 bg-[#10234F]/65 px-3 py-1 text-xs font-bold text-teal-200 backdrop-blur-md">
               <MessageSquare className="h-3.5 w-3.5" />
               المحطة ٤ من ٤ • موقف صفي تفاعلي
             </span>

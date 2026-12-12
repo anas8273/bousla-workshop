@@ -1,7 +1,8 @@
+import { HomeLink } from '../components/HomeLink';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Download, Printer, Users } from 'lucide-react';
+import { Compass, Download, Printer, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { ACTIVITY_STAGES } from '../../shared/workshopProgress';
 import { STAGE_META, WARMUP_CHALLENGES } from '../../shared/workshopContent';
@@ -83,10 +84,15 @@ export const ProjectorView: React.FC = () => {
 
   return (
     <div dir="rtl" className="mx-auto max-w-[1600px] space-y-6 px-4 py-5 sm:px-8 lg:px-14 lg:py-9 text-[#0F1D4A]">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DCE5F2] pb-5">
-        <div className="min-w-0 break-words">
-          <p className="text-sm font-bold text-[#08746C]">{school.school_name}{Boolean(school.is_demo) && ' • جلسة تجريبية'}</p>
-          <h1 className="mt-1 text-2xl font-bold sm:text-4xl">{school.workshop_title}</h1>
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DCE5F2] pb-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <HomeLink school={school.slug} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2553EB] to-[#0D9488] text-white">
+            <Compass className="h-6 w-6" aria-hidden="true" />
+          </HomeLink>
+          <div className="min-w-0 break-words">
+            <p className="text-sm font-bold text-[#08746C]">{school.school_name}{Boolean(school.is_demo) && ' • جلسة تجريبية'}</p>
+            <h1 className="mt-1 text-2xl font-bold sm:text-4xl">{school.workshop_title}</h1>
+          </div>
         </div>
         <p className="inline-flex items-center gap-2 rounded-xl bg-[#EBF3FF] px-4 py-2 font-bold text-[#2145BE]"><Users aria-hidden="true" className="h-5 w-5" /> المنضمات {stats.totalJoined}</p>
       </header>
@@ -98,7 +104,7 @@ export const ProjectorView: React.FC = () => {
           <p className="my-6 max-w-[34em] text-xl leading-relaxed text-[#253B68] sm:text-3xl sm:leading-relaxed">{prompts[stage]}</p>
           {stage === 'warmup' && votes > 0 && (
             <div className="space-y-4 border-t border-[#DCE5F2] pt-5">
-              <h3 className="font-bold text-[#4B5D8A]">اختيارات المجموعة من {votes} استجابة</h3>
+              <h3 className="font-bold text-[#4B5D8A]">اختيارات المجموعة · عدد الاستجابات {votes}</h3>
               {WARMUP_CHALLENGES.map((challenge) => {
                 const count = stats.challengeCounts[challenge.id] || 0;
                 const pct = Math.round(count * 100 / votes);

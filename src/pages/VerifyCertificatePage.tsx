@@ -1,6 +1,7 @@
+import { HomeLink } from '../components/HomeLink';
 import { durationLabel } from '../../shared/durationLabel';
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, ShieldCheck, ArrowRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { PublicPlatformFooter } from '../components/PublicPlatformFooter';
@@ -27,10 +28,10 @@ export const VerifyCertificatePage: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col">
       <div className="flex-1 px-4 py-12 flex flex-col items-center justify-center">
-        <div className="studio-card w-full max-w-xl rounded-3xl p-8 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3FF] text-[#2553EB]">
+        <div className="studio-card w-full max-w-xl rounded-3xl p-4 sm:p-8 text-center">
+        <HomeLink aria-label="شعار التحقق، العودة إلى الصفحة الرئيسية" className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3FF] text-[#2553EB]">
           <ShieldCheck className="h-7 w-7" />
-        </div>
+        </HomeLink>
         <h1 className="mt-4 text-2xl font-bold text-[#0F1D4A]">
           {result?.type === 'execution_proof' ? 'التحقق من إثبات تنفيذ ورشة تدريبية' : 'التحقق من شهادة حضور'}
         </h1>
@@ -124,20 +125,19 @@ export const VerifyCertificatePage: React.FC = () => {
                 </div>
               )}
             </div>
-            <p className="text-center text-xs text-[#8CA0C6]">
+            <p className="text-center text-xs text-[#526591]">
               حفاظًا على الخصوصية، تعرض هذه الصفحة بيانات التحقق من الشهادة فقط دون أي درجات أو إجابات.
             </p>
           </div>
         )}
 
         <div className="mt-8">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 text-sm font-bold text-[#2553EB] hover:underline"
+          <HomeLink aria-label="العودة إلى منصة البوصلة التربوية"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#2553EB] hover:underline"
           >
             <ArrowRight className="h-4 w-4" />
             <span>العودة إلى منصة البوصلة التربوية</span>
-          </Link>
+          </HomeLink>
         </div>
       </div>
       </div>

@@ -1,3 +1,4 @@
+import { HomeLink } from './HomeLink';
 import { durationLabel } from '../../shared/durationLabel';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -51,6 +52,7 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
   useEffect(() => () => window.clearTimeout(exitTimer.current), []);
 
   const handleEnter = () => {
+    if (exiting) return;
     soundEngine.playSuccess();
     if (reduceMotion) {
       onEnter();
@@ -63,7 +65,7 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
   return (
     <motion.section
       initial={{ opacity: 1 }}
-      animate={exiting ? { opacity: 0, scale: 1.04 } : { opacity: 1, scale: 1 }}
+      animate={exiting ? { opacity: 0, scale: 0.99 } : { opacity: 1, scale: 1 }}
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
       className="relative min-h-screen w-full overflow-hidden flex flex-col justify-between bg-[#EDF4FF] text-[#0F1D4A]"
     >
@@ -85,25 +87,25 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
         />
       </div>
 
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 pt-4 sm:pt-5">
-        <div className="flex items-center gap-2.5 rounded-full border border-white/90 bg-white/92 px-4 py-2 shadow-xl shadow-[#0F1D4A]/10 backdrop-blur-2xl max-w-full">
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 sm:px-5 pt-4 sm:pt-5">
+        <HomeLink aria-label={schoolName ? schoolName + '، العودة إلى الصفحة الرئيسية' : 'البوصلة التربوية، دخول الصفحة الرئيسية'} className="flex min-w-0 min-h-11 items-center gap-1.5 sm:gap-2.5 rounded-3xl border border-white/90 bg-white/92 px-2 sm:px-4 py-2 shadow-xl shadow-[#0F1D4A]/10 backdrop-blur-2xl max-w-full">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1636] via-[#2553EB] to-[#0D9488] text-white shadow-md">
             <Compass className="h-5 w-5" />
           </span>
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-xs sm:text-sm font-extrabold text-[#0F1D4A]">
+            <p className="break-words text-xs sm:text-sm font-extrabold text-[#0F1D4A]">
               {schoolName || <><span className="sm:hidden">البوصلة التربوية</span><span className="hidden sm:inline">منصة البوصلة التربوية التفاعلية</span></>}
             </p>
-            {presenterLabel && <p className="truncate text-[11px] font-bold text-[#2553EB]">{presenterLabel}</p>}
+            {schoolSlug && <p className="text-[11px] font-bold text-[#2553EB]">الصفحة الرئيسية</p>}
           </div>
-        </div>
+        </HomeLink>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             to={presenterPath}
-            className="bousla-toolbar-control border-[#2553EB]/35 text-[#2553EB]"
+            className="bousla-toolbar-control border-[#2553EB]/35 text-[#2553EB] max-[380px]:px-2"
           >
-            <UserCog className="h-3.5 w-3.5 shrink-0" />
+            <UserCog className="hidden min-[381px]:block h-3.5 w-3.5 shrink-0" />
             <span>دخول المدرّبة</span>
           </Link>
 
@@ -140,7 +142,7 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
           </div>
 
           <div className="space-y-2">
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold leading-[1.1] tracking-tight bg-gradient-to-l from-[#0B1636] via-[#1D4ED8] to-[#0D9488] bg-clip-text text-transparent drop-shadow-xs">
+            <h1 tabIndex={-1} className="text-4xl sm:text-6xl lg:text-7xl font-extrabold leading-[1.1] tracking-tight bg-gradient-to-l from-[#0B1636] via-[#1D4ED8] to-[#0D9488] bg-clip-text text-transparent drop-shadow-xs">
               {title}
             </h1>
             <div
@@ -161,23 +163,23 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
               type="button"
               disabled={exiting}
               onClick={handleEnter}
-              className="bousla-primary bousla-shimmer-btn group relative min-h-[54px] gap-3 overflow-hidden px-8 text-base sm:text-lg"
+              className="bousla-primary bousla-shimmer-btn group relative min-h-[54px] max-w-full gap-3 overflow-hidden px-5 sm:px-8 text-base sm:text-lg"
             >
-              <span className="relative z-10">
+              <span className="relative z-10 min-w-0 whitespace-normal break-words">
                 {returningName
                   ? `استكملي رحلتك أ. ${returningName.replace(/^أ\.\s*/, '')}`
                   : schoolSlug
                   ? 'انضمّي إلى الورشة الآن'
                   : 'ابدئي الورشة التفاعلية'}
               </span>
-              <ArrowLeft className="relative z-10 h-5 w-5 transition-transform duration-300 group-hover:-translate-x-1.5" />
+              <ArrowLeft className="relative z-10 h-5 w-5 shrink-0 transition-transform duration-300 group-hover:-translate-x-1.5" />
             </button>
           </div>
 
           {(presenterLabel || principalName) && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 pt-1 text-xs sm:text-sm font-bold text-[#334675]">
               {presenterLabel && <span>{presenterLabel}</span>}
-              {principalName && <span>مديرة المدرسة: أ. {principalName}</span>}
+              {principalName && <span>مديرة المدرسة · {isDemo ? '' : 'أ. '}{principalName.replace(/^أ\.\s*/, '')}</span>}
             </div>
           )}
         </div>

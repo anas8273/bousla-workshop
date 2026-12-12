@@ -1,3 +1,4 @@
+import { HomeLink } from './HomeLink';
 import React from 'react';
 import { Globe, Mail } from 'lucide-react';
 
@@ -98,7 +99,7 @@ export const PublicPlatformFooter: React.FC<PublicPlatformFooterProps> = ({ flus
         {/* Row 1: Circular Medallion Upgrade Logo (object-contain, zero clipping) + Credit + WhatsApp School Order */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-[58px] w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#0D9488]/70 bg-white p-[7px] shadow-[0_0_20px_rgba(13,148,136,0.18),0_8px_20px_-6px_rgba(15,29,74,0.16)]">
+            <HomeLink aria-label="شعار منصة الترقية، العودة إلى الرئيسية" className="flex h-[58px] w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#0D9488]/70 bg-white p-[7px] shadow-[0_0_20px_rgba(13,148,136,0.18),0_8px_20px_-6px_rgba(15,29,74,0.16)]">
               <img
                 src="/media/upgrade-logo.png"
                 alt="شعار منصة الترقية الإلكترونية Upgrade"
@@ -108,7 +109,7 @@ export const PublicPlatformFooter: React.FC<PublicPlatformFooterProps> = ({ flus
                 decoding="async"
                 className="block h-full w-full object-contain"
               />
-            </div>
+            </HomeLink>
             <div className="leading-snug">
               <span className="block text-[11.5px] font-bold text-[#0D9488]">تصميم وتنفيذ وإنتاج</span>
               <span className="block text-[15px] sm:text-base font-bold text-[#0F1D4A]">

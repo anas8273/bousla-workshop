@@ -3,7 +3,7 @@ import { STAGE_META, STAGE_ORDER } from '../../shared/workshopContent';
 import { ACTIVITY_STAGES } from '../../shared/workshopProgress';
 import { computeCompletionProgress } from '../../shared/analytics';
 import type { WorkshopStage } from '../../shared/types';
-import { Volume2, VolumeX, Check, Map, ChevronDown, RotateCcw, AlertCircle } from 'lucide-react';
+import { Volume2, VolumeX, Check, Map, ChevronDown, AlertCircle } from 'lucide-react';
 import { soundEngine } from '../lib/sound';
 
 interface MiniCompassProgressProps {
@@ -12,9 +12,9 @@ interface MiniCompassProgressProps {
   issued?: boolean;
   onPreviousFiles?: () => void;
   onNavigate?: (stage: WorkshopStage) => void;
-  onReplayCurtain?: () => void;
+  onReplayCurtain: () => void;
   liveStage?: WorkshopStage;
-  syncStatus?: 'idle' | 'saving' | 'saved' | 'local' | 'error';
+  syncStatus?: 'idle' | 'saving' | 'saved' | 'local' | 'temporary' | 'error';
   schoolName?: string;
 }
 
@@ -34,6 +34,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
 
   const headerRef = useRef<HTMLElement>(null);
   const mapButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setMapOpen(false); }, [currentStage]);
 
   useEffect(() => {
     if (!mapOpen) return;
@@ -69,17 +70,20 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
     saving: { text: 'جارٍ الحفظ...', cls: 'bg-blue-50 text-[#2553EB] border-blue-200' },
     saved: { text: 'تم الحفظ ✓', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     local: { text: 'مسودة على هذا الجهاز', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+    temporary: { text: 'مسودة مؤقتة حتى إغلاق الصفحة أو تحديثها', cls: 'bg-amber-50 text-amber-900 border-amber-200' },
     error: { text: 'تعذّر الحفظ', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
   }[syncStatus];
 
   return (
     <>
-      <header ref={headerRef} className="no-print sticky top-2.5 z-40 mx-auto w-full max-w-5xl px-3 sm:px-4">
+      <header ref={headerRef} className={`no-print sticky top-2.5 z-40 mx-auto w-full max-w-5xl px-3 sm:px-4 ${syncBadge ? 'mb-5 md:mb-0' : ''}`}>
         <div className="studio-card relative flex items-center justify-between gap-2 sm:gap-3 rounded-2xl px-3 sm:px-4 py-2.5">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#DCE5F2] bg-gradient-to-br from-white to-[#EDF4FF]">
+          <button type="button" onClick={onReplayCurtain} disabled={syncStatus === 'saving'}
+            aria-label="البوصلة التربوية، العودة إلى افتتاحية الورشة" title="العودة إلى افتتاحية الورشة"
+            className="bousla-home flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-[#C8DBEF] bg-gradient-to-br from-white to-[#EDF4FF] text-xs font-bold text-[#1749B3] sm:px-3">
             <svg
-              viewBox="0 0 40 40"
+              aria-hidden="true" viewBox="0 0 40 40"
               className="h-7 w-7 transition-transform duration-700 ease-out"
               style={{ transform: `rotate(${needleAngle}deg)` }}
             >
@@ -87,10 +91,11 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
               <polygon points="20,36 24,20 20,23 16,20" fill="#0D9488" />
               <circle cx="20" cy="20" r="3" fill="#0F1D4A" />
             </svg>
-          </div>
+            <span className="hidden sm:inline">الافتتاحية</span>
+          </button>
 
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 max-[380px]:gap-1">
               <span className="rounded-md bg-[#EBF3FF] px-2 py-0.5 text-[11px] font-bold text-[#2553EB]">
                 {currentStage === 'certificate' ? 'اكتملت الورشة' : `الخطوة ${progress.positionNumber} من ${progress.totalStages}`}
               </span>
@@ -104,9 +109,9 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
               >
                 {progress.completionPercent}٪ مكتمل ({progress.completedCount}/{progress.totalStages})
               </span>
-              <span className="truncate text-sm font-bold text-[#0F1D4A]">
-                <span className="min-[380px]:hidden">{STAGE_META[currentStage].shortTitle}</span>
-                <span className="hidden min-[380px]:inline">{STAGE_META[currentStage].title}</span>
+              <span className="min-w-0 truncate text-sm font-bold text-[#0F1D4A] max-[380px]:text-xs">
+                <span className="sm:hidden">{STAGE_META[currentStage].shortTitle}</span>
+                <span className="hidden sm:inline">{STAGE_META[currentStage].title}</span>
               </span>
             </div>
             {schoolName && <p className="truncate text-[11px] font-medium text-[#526591]">{schoolName}</p>}
@@ -120,27 +125,15 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
             </span>
           )}
 
-          {onReplayCurtain && (
-            <button
-              type="button"
-              onClick={onReplayCurtain}
-              title="العودة إلى افتتاحية الورشة"
-              className="hidden sm:inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-[#F8FBFF] px-3 text-xs font-bold text-[#2553EB] hover:bg-[#EBF3FF]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>الافتتاحية</span>
-            </button>
-          )}
-
           <button
             type="button"
-            ref={mapButton} aria-label="خريطة الرحلة" aria-expanded={mapOpen} aria-controls={mapOpen ? 'journey-map' : undefined}
+            disabled={syncStatus === 'saving'} ref={mapButton} aria-label="خريطة الرحلة" aria-expanded={mapOpen} aria-controls={mapOpen ? 'journey-map' : undefined}
             onClick={() => setMapOpen((v) => !v)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-[#F8FBFF] px-3 text-xs font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB]"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-[#F8FBFF] px-2 sm:px-3 text-xs font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB]"
           >
             <Map className="h-3.5 w-3.5 text-[#2553EB]" />
             <span className="hidden sm:inline">خريطة الرحلة</span>
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mapOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`hidden min-[381px]:inline-block h-3.5 w-3.5 transition-transform ${mapOpen ? 'rotate-180' : ''}`} />
           </button>
 
           <button
@@ -153,7 +146,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
           </button>
         </div>
 
-        {syncBadge && <span role="status" className={`absolute top-full right-1 mt-1 rounded-md border px-2 py-0.5 text-[10px] font-bold md:hidden ${syncBadge.cls}`}>{syncBadge.text}</span>}
+        {syncBadge && !mapOpen && <span role="status" className={`absolute top-full right-1 mt-1 rounded-md border px-2 py-0.5 text-[10px] font-bold md:hidden ${syncBadge.cls}`}>{syncBadge.text}</span>}
         {/* True Completion Progress Line (NOT viewing position!) */}
         <div className="absolute inset-x-3 bottom-0 h-[3px] overflow-hidden rounded-full bg-[#E6EFFC]">
           <div
@@ -163,7 +156,8 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
         </div>
 
         {mapOpen && (
-          <div id="journey-map" className="absolute left-0 sm:left-3 top-[calc(100%+8px)] z-50 max-h-[70dvh] overflow-y-auto w-72 max-w-full rounded-2xl border border-[#DCE5F2] bg-white/98 p-3 shadow-2xl backdrop-blur-xl">
+          <div id="journey-map" className="absolute left-0 sm:left-3 top-[calc(100%+8px)] z-50 max-h-[min(70dvh,calc(100dvh-10rem))] overflow-y-auto w-72 max-w-full rounded-2xl border border-[#DCE5F2] bg-white/98 p-3 shadow-2xl backdrop-blur-xl">
+            {syncBadge && <span className={`mb-2 block rounded-md border px-2 py-1 text-[11px] md:hidden ${syncBadge.cls}`}>{syncBadge.text}</span>}
             <p className="px-2 pb-2 text-xs font-bold text-[#526591]">
               الإنجاز الفعلي: {progress.completionPercent}٪ مكتمل ({progress.completedCount} من {progress.totalStages})
             </p>
@@ -177,10 +171,12 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
                   <button
                     key={stage}
                     type="button"
-                    disabled={!canClick}
+                    disabled={!canClick || syncStatus === 'saving'}
+                    aria-current={isCurrent ? 'step' : undefined}
                     onClick={() => {
                       if (canClick) {
                         soundEngine.playTick();
+                        mapButton.current?.focus({ preventScroll: true });
                         onNavigate?.(stage);
                         setMapOpen(false);
                       }
@@ -204,7 +200,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
               {onPreviousFiles && (
                 <button type="button"
                   className="mt-2 w-full rounded-xl border border-teal-200 bg-teal-50 px-2 py-3 text-sm font-bold text-teal-900"
-                  onClick={() => { setMapOpen(false); onPreviousFiles(); }}>
+                  onClick={() => { mapButton.current?.focus({ preventScroll: true }); setMapOpen(false); onPreviousFiles(); }}>
                   تنزيل شهادة سابقة
                 </button>
               )}
@@ -216,7 +212,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
 
       {/* Non-sticky Guidance Pill when participant jumped ahead (zero sticky bloat or clipping gap!) */}
       {showNextUnfinishedHint && progress.firstUnfinishedStage && (
-        <div className="no-print mx-auto mt-2.5 w-full max-w-5xl px-3 sm:px-4">
+        <div className="no-print mx-auto mt-5 w-full max-w-5xl px-3 sm:px-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2 text-xs font-bold text-amber-950 shadow-xs">
             <span className="inline-flex items-center gap-1.5">
               <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
@@ -228,9 +224,9 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
             <button
               type="button"
               onClick={() => onNavigate?.(progress.firstUnfinishedStage!)}
-              className="rounded-lg bg-amber-600 px-3 py-1 text-white hover:bg-amber-700"
+              className="min-h-10 rounded-xl bg-[#874212] px-3 py-1.5 text-white hover:bg-amber-900"
             >
-              الانتقال للمتطلب التالي
+              الانتقال إلى أول خطوة ناقصة
             </button>
           </div>
         </div>

@@ -212,11 +212,11 @@ export const StationTime: React.FC<StationTimeProps> = ({ initialData, onSave })
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-4xl space-y-6">
       {/* Visual Time Lab Banner + Glowing 45-Min Radial Clock Dial */}
       <div className="studio-card overflow-hidden rounded-3xl">
-        <div className="relative h-40 sm:h-48 w-full">
-          <img src="/media/scene-time.jpg" alt="مختبر الساعة الزمنية" className="h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1D4A]/90 via-[#0F1D4A]/40 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 p-6 text-white">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur-md">
+        <div className="relative flex w-full items-end min-h-40 sm:min-h-48">
+          <img src="/media/scene-time.jpg" alt="مختبر الساعة الزمنية" className="absolute inset-0 h-full w-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1D4A]/90 via-[#0F1D4A]/60 to-[#0F1D4A]/35" />
+          <div className="relative w-full p-6 text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#10234F]/70 px-3 py-1 text-xs font-bold backdrop-blur-md">
               <Clock className="h-3.5 w-3.5" />
               المحطة ٣ من ٤ • مختبر الساعة الزمنية
             </span>

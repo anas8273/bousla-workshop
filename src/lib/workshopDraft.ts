@@ -8,7 +8,13 @@ export interface DraftScope {
 export const DraftContext = createContext<DraftScope | null>(null);
 
 interface Draft { revision: number; fields: Record<string, unknown> }
+// During the same visit a teacher can reopen the welcome even if the browser
+// refuses local writes. Never claim that these temporary edits survive a reload.
+const temporary = new Map<string, Draft>();
+
+export const isTemporaryDraft = (key: string) => temporary.has(key);
 export function readDraft(key: string): Draft | undefined {
+  if (temporary.has(key)) return temporary.get(key);
   try {
     const value = JSON.parse(localStorage.getItem(key) || 'null');
     if (Number.isInteger(value?.revision) && value?.fields && typeof value.fields === 'object') return value;
@@ -16,7 +22,24 @@ export function readDraft(key: string): Draft | undefined {
 }
 
 export function clearDraft(key: string) {
+  temporary.delete(key);
   try { localStorage.removeItem(key); } catch { /* Storage may be unavailable. */ }
+}
+
+export function writeDraftField(key: string, revision: number, field: string, next: unknown) {
+  const previous = readDraft(key);
+  const draft = {
+    revision: previous?.revision ?? revision,
+    fields: { ...previous?.fields, [field]: next },
+  };
+  try {
+    localStorage.setItem(key, JSON.stringify(draft));
+    temporary.delete(key);
+    return true;
+  } catch {
+    temporary.set(key, draft);
+    return false;
+  }
 }
 
 export function useDraftState<T>(field: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
@@ -32,13 +55,7 @@ export function useDraftState<T>(field: string, initial: T | (() => T)): [T, Dis
     current.current = next;
     setValue(next);
     if (!scope) return;
-    const previous = readDraft(scope.key);
-    try {
-      localStorage.setItem(scope.key, JSON.stringify({
-        revision: previous?.revision ?? scope.revision, fields: { ...previous?.fields, [field]: next },
-      }));
-      scope.onChange(true);
-    } catch { scope.onChange(false); }
+    scope.onChange(writeDraftField(scope.key, scope.revision, field, next));
   };
   return [value, update];
 }

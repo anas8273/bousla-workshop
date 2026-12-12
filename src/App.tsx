@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
+import { HomeLink } from './components/HomeLink';
 import { Compass } from 'lucide-react';
 import { LandingPage } from './pages/LandingPage';
 const WorkshopPage = lazy(() => import('./pages/WorkshopPage').then((m) => ({ default: m.WorkshopPage })));
@@ -21,8 +22,8 @@ const OwnerDashboard = lazy(() =>
 const RouteFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-[#F5F9FF]">
     <div className="text-center space-y-2.5">
-      <Compass className="mx-auto h-9 w-9 animate-spin text-[#2553EB]" />
-      <p className="text-sm font-bold text-[#526591]">جارٍ التحميل...</p>
+      <Compass aria-hidden="true" className="mx-auto h-9 w-9 animate-spin text-[#2553EB]" />
+      <p role="status" className="text-sm font-bold text-[#526591]">جارٍ التحميل...</p>
     </div>
   </div>
 );
@@ -36,13 +37,25 @@ class RouteErrorBoundary extends React.Component<React.PropsWithChildren, { fail
       <h1 className="text-2xl font-bold">تعذّر عرض الصفحة</h1>
       <p className="my-4">تحققي من الاتصال وأعيدي تحميل الورشة.</p>
       <button className="rounded-xl bg-[#2553EB] px-5 py-3 font-bold text-white" onClick={() => location.reload()}>إعادة التحميل</button>
+      <a href="/" className="mt-3 block p-3 text-[#2553EB] underline">العودة إلى البوابة</a>
     </main>;
   }
 }
 
-export const App: React.FC = () => {
+function Navigation() {
+  const { pathname } = useLocation();
+  React.useLayoutEffect(() => {
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    return () => { window.history.scrollRestoration = previous; };
+  }, []);
+  React.useLayoutEffect(() => {
+    if (pathname !== '/') window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
+
+  // A new school or verification code gets a fresh component, even on browser Back.
   return (
-    <MotionConfig reducedMotion="user"><RouteErrorBoundary><BrowserRouter>
+    <RouteErrorBoundary key={pathname}>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -52,10 +65,25 @@ export const App: React.FC = () => {
           <Route path="/projector/:slug" element={<ProjectorView />} />
           <Route path="/verify/:code" element={<VerifyCertificatePage />} />
           <Route path="/owner" element={<OwnerDashboard />} />
-          <Route path="*" element={<main className="mx-auto max-w-md px-5 py-20 text-center"><h1 className="text-2xl font-bold">الصفحة غير موجودة</h1><Link className="mt-4 inline-block font-bold text-[#2553EB] underline" to="/">العودة إلى دخول الورشة</Link></main>} />
+          <Route path="*" element={<main className="grid min-h-screen place-items-center p-5 text-center">
+            <section className="studio-card w-full max-w-md space-y-4 rounded-3xl px-5 py-9">
+              <HomeLink aria-label="البوصلة التربوية، الصفحة الرئيسية" className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3FF] text-[#2553EB]">
+                <Compass aria-hidden="true" className="h-7 w-7" />
+              </HomeLink>
+              <h1 className="text-2xl font-bold">الصفحة غير موجودة</h1>
+              <p className="text-sm leading-relaxed text-[#526591]">تأكدي من رابط الدعوة أو أدخلي رمز المدرسة في الصفحة الرئيسية.</p>
+              <HomeLink className="bousla-primary">العودة إلى دخول الورشة</HomeLink>
+            </section>
+          </main>} />
         </Routes>
       </Suspense>
-    </BrowserRouter></RouteErrorBoundary></MotionConfig>
+    </RouteErrorBoundary>
+  );
+}
+
+export const App: React.FC = () => {
+  return (
+    <MotionConfig reducedMotion="user"><BrowserRouter><Navigation /></BrowserRouter></MotionConfig>
   );
 };
 

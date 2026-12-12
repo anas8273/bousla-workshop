@@ -145,23 +145,23 @@ export const StationGoal: React.FC<StationGoalProps> = ({
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-4xl space-y-6">
       {/* Visual Hero Banner + Live Target Radar */}
       <div className="studio-card relative overflow-hidden rounded-3xl border-[#2553EB]/20">
-        <div className="relative h-44 sm:h-52 w-full">
-          <img src="/media/scene-goal.jpg" alt="مشهد المحطة الأولى: حددي الوجهة" className="h-full w-full object-cover" />
+        <div className="relative flex w-full items-end min-h-44 sm:min-h-52">
+          <img src="/media/scene-goal.jpg" alt="مشهد المحطة الأولى: حددي الوجهة" className="absolute inset-0 h-full w-full object-cover" />
           <div
             className="absolute inset-0"
             style={{
-              background: 'linear-gradient(180deg, rgba(15, 29, 74, 0.22) 0%, rgba(15, 29, 74, 0.80) 100%)',
+              background: 'linear-gradient(180deg, rgba(15, 29, 74, 0.46) 0%, rgba(15, 29, 74, 0.80) 100%)',
             }}
           />
 
-          <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-5 sm:p-6">
+          <div className="relative w-full flex flex-wrap items-end justify-between gap-3 p-4 sm:p-6">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-bold text-white backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-[#10234F]/70 px-3 py-1 text-xs font-bold text-white backdrop-blur-md">
                 <Target className="h-3.5 w-3.5 text-amber-300" />
                 المحطة ١ من ٤ • رادار الوجهة
               </span>
               <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">حددي الوجهة</h2>
-              <p className="mt-1 text-xs sm:text-sm text-sky-100/90">
+              <p className="mt-1 text-xs sm:text-sm text-white">
                 اضبطي رادار الهدف القابل للملاحظة واربطيه بدليل تحقق فردي سريع.
               </p>
             </div>
@@ -208,12 +208,13 @@ export const StationGoal: React.FC<StationGoalProps> = ({
               soundEngine.playTick();
               setFlippedCard((f) => !f);
             }}
-            className={`relative h-full min-h-[210px] w-full text-right preserve-3d transition-transform duration-700 ${
+            aria-pressed={flippedCard}
+            className={`relative grid h-full min-h-[210px] w-full text-right preserve-3d transition-transform duration-700 motion-reduce:duration-0 ${
               flippedCard ? 'rotate-y-180' : ''
             }`}
           >
             {/* Front: Vague Goal (Unified Sunlit Palette) */}
-            <div className="backface-hidden absolute inset-0 flex flex-col justify-between rounded-3xl border-2 border-rose-200 bg-gradient-to-br from-[#FFF7F7] via-white to-[#FFE8EC] p-6 shadow-lg">
+            <div aria-hidden={flippedCard} className="backface-hidden col-start-1 row-start-1 flex flex-col gap-3 justify-between rounded-3xl border-2 border-rose-200 bg-gradient-to-br from-[#FFF7F7] via-white to-[#FFE8EC] p-6 shadow-lg">
               <div className="flex items-center justify-between">
                 <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-700 border border-rose-200">
                   قبل التعديل (هدف عام)
@@ -229,7 +230,7 @@ export const StationGoal: React.FC<StationGoalProps> = ({
             </div>
 
             {/* Back: Observable Goal (Unified Sunlit Emerald Palette) */}
-            <div className="backface-hidden rotate-y-180 absolute inset-0 flex flex-col justify-between rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-[#F0FDFA] via-white to-[#DCFCE7] p-6 shadow-lg">
+            <div aria-hidden={!flippedCard} className="backface-hidden rotate-y-180 col-start-1 row-start-1 flex flex-col gap-3 justify-between rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-[#F0FDFA] via-white to-[#DCFCE7] p-6 shadow-lg">
               <div className="flex items-center justify-between">
                 <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200">
                   بعد التعديل (قابل للملاحظة ✓)

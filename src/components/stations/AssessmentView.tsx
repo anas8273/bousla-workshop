@@ -81,24 +81,24 @@ export const AssessmentView: React.FC<AssessmentViewProps> = ({
     <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-3xl space-y-6">
       {/* Visual Scenic Header */}
       <div className="studio-card overflow-hidden rounded-3xl">
-        <div className="relative h-40 sm:h-48 w-full">
+        <div className="relative flex w-full items-end min-h-40 sm:min-h-48">
           <img
             src={type === 'pre' ? '/media/scene-goal.jpg' : '/media/scene-classroom-calm.jpg'}
             alt={type === 'pre' ? 'القياس القبلي' : 'القياس البعدي'}
-            className="h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1D4A]/90 via-[#0F1D4A]/45 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 p-6 text-white">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1D4A]/90 via-[#0F1D4A]/65 to-[#0F1D4A]/35" />
+          <div className="relative w-full flex flex-wrap items-end justify-between gap-3 p-4 sm:p-6 text-white">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#10234F]/70 px-3 py-1 text-xs font-bold backdrop-blur-md">
                 <HelpCircle className="h-3.5 w-3.5" />
                 {type === 'pre' ? 'القياس القبلي — ٣ دقائق' : 'القياس البعدي — ٣ دقائق'}
               </span>
-              <h2 className="mt-1.5 text-2xl font-bold">
+              <h2 className="mt-1.5 text-xl sm:text-2xl font-bold">
                 {type === 'pre' ? 'نقطة البداية قبل الرحلة' : 'تأكيد الأثر بعد التطبيق'}
               </h2>
             </div>
-            <div className="rounded-2xl bg-white/95 px-4 py-2 text-center text-[#0F1D4A] shadow-md">
+            <div className="flex items-center gap-2 rounded-2xl bg-white/95 px-3 py-1.5 text-center sm:block sm:px-4 sm:py-2 text-[#0F1D4A] shadow-md">
               <span className="block text-[11px] font-bold text-[#526591]">المُجاب عليه</span>
               <span className="text-base font-bold text-[#2553EB]">
                 {answeredCount} من {questions.length}

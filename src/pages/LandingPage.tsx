@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { introState, lobbyState, portalView } from '../lib/navigation';
 import { motion } from 'framer-motion';
 import { Compass, Layers, Clock, CheckSquare, Check, ArrowLeft, RotateCcw, KeyRound, Lock, Sparkles } from 'lucide-react';
 const Compass3D = lazy(() => import('../components/Compass3D').then(m => ({ default: m.Compass3D })));
@@ -57,38 +58,41 @@ export const LandingPage: React.FC = () => {
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const [activeStation, setActiveStation] = useState<'goal' | 'priority' | 'time' | 'classroom'>('goal');
-  const [showIntro, setShowIntro] = useState(() => {
-    if (new URLSearchParams(window.location.search).get('intro') === 'maram') return true;
-    if (window.location.hash === '#stations') return false;
-    try {
-      return !sessionStorage.getItem('bousla_public_intro_seen');
-    } catch {
-      return true;
-    }
+  const location = useLocation();
+  const [seen] = useState(() => {
+    try { return Boolean(sessionStorage.getItem('bousla_public_intro_seen')); }
+    catch { return false; }
   });
-  const previousIntro = useRef(showIntro);
+  const showIntro = portalView(location.search, location.hash, location.state, seen) === 'intro';
   const lobbyTitle = useRef<HTMLHeadingElement>(null);
   const preview = useRef<HTMLElement>(null);
+  const request = useRef(0);
 
   useLayoutEffect(() => {
-    if (previousIntro.current === showIntro) return;
-    previousIntro.current = showIntro;
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    if (!showIntro) lobbyTitle.current?.focus({ preventScroll: true });
-  }, [showIntro]);
+    // A late response to a code must not pull the user away from a different screen.
+    setChecking(false);
+    if (location.hash === '#stations' && !showIntro) {
+      const stations = document.getElementById('stations');
+      stations?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      stations?.focus({ preventScroll: true });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (!showIntro) lobbyTitle.current?.focus({ preventScroll: true });
+    }
+    if (!showIntro) {
+      try { sessionStorage.setItem('bousla_public_intro_seen', '1'); } catch { /* History is sufficient. */ }
+    }
+    return () => { request.current++; };
+  }, [location.key, showIntro]);
 
   function enterLobby() {
-    setShowIntro(false);
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('intro') === 'maram') {
-      params.delete('intro');
-      navigate({ pathname: '/', search: params.toString() }, { replace: true });
-    }
-    try {
-      sessionStorage.setItem('bousla_public_intro_seen', '1');
-    } catch {
-      // The introduction still opens and closes when storage is unavailable.
-    }
+    const params = new URLSearchParams(location.search);
+    params.delete('intro');
+    navigate({ pathname: '/', search: params.toString() }, { state: lobbyState });
+  }
+
+  function replayIntro() {
+    navigate('/', { state: introState });
   }
 
   const selectedShowcase = STATIONS_SHOWCASE.find((s) => s.key === activeStation) || STATIONS_SHOWCASE[0];
@@ -105,17 +109,20 @@ export const LandingPage: React.FC = () => {
     e.preventDefault();
     const cleaned = joinCode.trim();
     if (!cleaned || checking) return;
+    const id = ++request.current;
     setChecking(true);
     setError('');
     try {
       const res = await api.getSchool(cleaned);
+      if (id !== request.current) return;
       soundEngine.playSuccess();
       navigate(`/s/${res.school.slug}`, { state: { skipCurtain: true } });
     } catch (err: any) {
+      if (id !== request.current) return;
       soundEngine.playAlert();
       setError(err?.message || 'رمز المدرسة غير صحيح، يرجى التأكد من المدرّبة.');
     } finally {
-      setChecking(false);
+      if (id === request.current) setChecking(false);
     }
   };
 
@@ -141,31 +148,31 @@ export const LandingPage: React.FC = () => {
       {/* Top Sunlit Glass Navbar */}
       <header className="sticky top-0 z-40 border-b border-[#DCE5F2] bg-white/88 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3.5">
-          <button type="button" onClick={() => setShowIntro(true)} aria-label="البوصلة التربوية، العودة إلى الافتتاحية" title="العودة إلى الافتتاحية" className="flex min-h-11 min-w-0 items-center gap-1.5 sm:gap-2.5">
+          <button type="button" onClick={replayIntro} aria-label="البوصلة التربوية، العودة إلى الافتتاحية" title="العودة إلى الافتتاحية" className="bousla-home flex min-h-11 min-w-0 items-center gap-1.5 sm:gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br sm:h-10 sm:w-10 from-[#2553EB] to-[#0D9488] text-white shadow-sm">
               <Compass className="h-5 w-5" />
             </span>
-            <span className="whitespace-nowrap text-sm font-bold text-[#0F1D4A] sm:text-lg">البوصلة التربوية</span>
+            <span className="text-xs min-[370px]:text-sm font-bold text-[#0F1D4A] sm:text-lg">البوصلة التربوية</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-bold text-[#4B5D8A]">
             <button
               type="button"
-              onClick={() => setShowIntro(true)}
+              onClick={replayIntro}
               className="inline-flex items-center gap-1.5 text-[#2553EB] hover:underline"
             >
               <RotateCcw className="h-4 w-4" />
               <span>العودة إلى الافتتاحية</span>
             </button>
-            <a href="#stations" className="hover:text-[#2553EB] transition">
+            <Link to="/#stations" state={lobbyState} className="hover:text-[#2553EB] transition">
               معاينة المحطات
-            </a>
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2">
             <Link
               to="/presenter"
-              className="inline-flex min-h-11 items-center rounded-xl border border-[#2553EB] bg-white px-2 py-2 text-xs sm:px-4 sm:text-sm font-bold text-[#2553EB] transition hover:bg-[#2553EB] hover:text-white"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-[#2553EB] bg-white px-2 py-2 text-xs sm:px-4 sm:text-sm font-bold text-[#2553EB] transition hover:bg-[#2553EB] hover:text-white"
             >
               لوحة المدرّبة
             </Link>
@@ -213,7 +220,7 @@ export const LandingPage: React.FC = () => {
                 <div className="relative flex-1">
                   <KeyRound className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7C90B8]" />
                   <input
-                    type="text"
+                    type="text" disabled={checking}
                     id="school-code" autoCapitalize="characters" spellCheck={false} maxLength={100}
                     aria-invalid={Boolean(error)} aria-describedby={error ? "join-error" : undefined}
                     value={joinCode}
@@ -271,7 +278,7 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
 
-        <section id="stations" className="scroll-mt-24 border-t border-[#DCE5F2] pt-8 space-y-6">
+        <section id="stations" tabIndex={-1} className="scroll-mt-24 border-t border-[#DCE5F2] pt-8 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F1D4A]">ماذا ستنجزين في كل محطة؟</h2>
           </div>

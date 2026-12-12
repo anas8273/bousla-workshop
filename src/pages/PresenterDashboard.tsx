@@ -1,3 +1,6 @@
+import { readTabSession, saveTabSession, clearTabSession } from '../lib/tabSession';
+import { presenterTab, type PresenterTab as TabKey } from '../lib/navigation';
+import { HomeLink } from '../components/HomeLink';
 import { parsePositiveMinutes } from '../../shared/analytics';
 import { certificateDateError, validDate } from '../../shared/certificates';
 import { CertificateRoster, SessionNotice } from '../components/CertificateRoster';
@@ -5,7 +8,7 @@ import { durationLabel } from '../../shared/durationLabel';
 import { CertificateListDownload } from '../components/CertificateListDownload';
 import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { toPng } from 'html-to-image';
 import {
@@ -38,7 +41,6 @@ import { PRESENTER_GUIDE_TIMELINE, PRE_ASSESSMENT_QUESTIONS, POST_ASSESSMENT_QUE
 import type { WorkshopStage } from '../../shared/types';
 import { soundEngine } from '../lib/sound';
 
-type TabKey = 'live' | 'roster' | 'impact' | 'certs' | 'proof' | 'settings';
 
 export const PresenterDashboard: React.FC = () => {
   const { slug: routeSlug } = useParams();
@@ -51,7 +53,7 @@ export const PresenterDashboard: React.FC = () => {
   const [schoolCodeInput, setSchoolCodeInput] = useState('');
   const [schoolPreview, setSchoolPreview] = useState<{ school_name: string; workshop_title: string; is_demo?: number } | null>(null);
   const [demoLoading, setDemoLoading] = useState(false);
-  const [pin, setPin] = useState<string>(() => (slug ? sessionStorage.getItem(`bousla_pin_${slug}`) || '' : ''));
+  const [pin, setPin] = useState<string>(() => (slug ? readTabSession(`bousla_pin_${slug}`) || '' : ''));
   const [pinInput, setPinInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [overview, setOverview] = useState<any | null>(null);
@@ -63,9 +65,20 @@ export const PresenterDashboard: React.FC = () => {
   const [csvDelimiter, setCsvDelimiter] = useState<'comma' | 'semicolon'>('comma');
   const [confirmAttendance, setConfirmAttendance] = useState(false);
   const [certificateBusy, setCertificateBusy] = useState(false);
-  const [tab, setTab] = useState<TabKey>('live');
+  const location = useLocation();
+  const tab = presenterTab(location.state);
+  const setTab = (next: TabKey) => {
+    if (next === tab) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+    navigate({ pathname: location.pathname }, { state: { presenterTab: next } });
+  };
   const reviewSession = useRef(false);
   useEffect(() => {
+    setConfirmAttendance(false);
+    setBulkMsg('');
+    setViewCert('');
     if (tab === 'settings' && reviewSession.current) {
       reviewSession.current = false;
       const date = document.getElementById('setting-session_date');
@@ -131,7 +144,7 @@ export const PresenterDashboard: React.FC = () => {
         });
         settingsBase.current = data.school;
       }
-      sessionStorage.setItem(`bousla_pin_${data.school.slug}`, activePin);
+      saveTabSession(`bousla_pin_${data.school.slug}`, activePin);
       setPin(activePin);
       if (isUnifiedEntry) {
         navigate(`/presenter/${data.school.slug}`, { replace: true });
@@ -141,7 +154,7 @@ export const PresenterDashboard: React.FC = () => {
       if (overview && ![401, 403, 404].includes(e?.status)) {
         setActionError('تعذّر تحديث البيانات. تعرض اللوحة آخر نسخة تم استلامها.');
       } else {
-        if ([401, 403, 404].includes(e?.status)) sessionStorage.removeItem(`bousla_pin_${targetSlug}`);
+        if ([401, 403, 404].includes(e?.status)) clearTabSession(`bousla_pin_${targetSlug}`);
         setAuthError(e?.message || 'تعذر فتح لوحة المدرّبة. تحققي من الاتصال ورمز الدخول.');
         setOverview(null);
       }
@@ -173,7 +186,7 @@ export const PresenterDashboard: React.FC = () => {
         }
       })
       .catch(() => {});
-    const savedPin = sessionStorage.getItem(`bousla_pin_${slug}`) || '';
+    const savedPin = readTabSession(`bousla_pin_${slug}`) || '';
     setPin(savedPin);
     setPinInput('');
     setAuthError('');
@@ -365,18 +378,11 @@ export const PresenterDashboard: React.FC = () => {
     return (
       <main className="min-h-screen flex items-center justify-center px-4 py-6">
         <form onSubmit={handlePinSubmit} aria-labelledby="presenter-login-title" className="studio-card relative w-full max-w-md rounded-3xl p-5 sm:p-8 space-y-4 text-center">
-          <div className="flex justify-start">
-            <Link
-              to={slug ? `/s/${slug}` : '/'}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-white px-3 text-sm font-bold text-[#4B5D8A] hover:border-[#2553EB] hover:text-[#2553EB]"
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-              <span>{slug ? 'صفحة المعلمات' : 'الصفحة الرئيسية'}</span>
-            </Link>
-          </div>
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3FF] text-[#2553EB]">
-            <Lock className="h-7 w-7" />
-          </div>
+          <HomeLink school={slug} className="mx-auto flex w-fit min-h-11 items-center gap-2 rounded-2xl bg-[#EBF3FF] px-4 py-2 text-sm font-bold text-[#214FBD]">
+            <ArrowRight aria-hidden="true" className="h-4 w-4"/>
+            <span>{slug ? 'افتتاحية المدرسة' : 'الصفحة الرئيسية'}</span>
+            <Lock aria-hidden="true" className="h-5 w-5"/>
+          </HomeLink>
           <div>
             <h1 id="presenter-login-title" className="text-2xl font-bold text-[#0F1D4A]">لوحة المدرّبة</h1>
             {!isUnifiedEntry && schoolPreview && (
@@ -466,9 +472,9 @@ export const PresenterDashboard: React.FC = () => {
             {loading ? 'جارٍ التحقق...' : 'دخول إلى لوحة المدرّبة'}
           </button>
           {slug && (
-            <Link to="/" className="inline-flex min-h-11 items-center px-3 text-sm font-bold text-[#4B5D8A] underline underline-offset-4 hover:text-[#2553EB]">
+            <HomeLink className="inline-flex min-h-11 items-center px-3 text-sm font-bold text-[#4B5D8A] underline underline-offset-4 hover:text-[#2553EB]">
               الصفحة الرئيسية
-            </Link>
+            </HomeLink>
           )}
         </form>
       </main>
@@ -607,15 +613,13 @@ ${shareUrl}
       {/* Top Bar */}
       <header className="no-print sm:sticky sm:top-0 z-40 border-b border-[#DCE5F2] bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <Link
-              to={`/s/${school.slug}`}
-              title="رجوع لصفحة الورشة"
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#DCE5F2] bg-white px-3 text-xs font-bold text-[#4B5D8A] transition hover:border-[#2553EB] hover:text-[#2553EB]"
+          <div className="flex min-w-0 items-center gap-3">
+            <HomeLink school={school.slug}
+              className="inline-flex h-11 min-w-11 shrink-0 justify-center items-center gap-1 rounded-xl border border-[#DCE5F2] bg-white px-3 text-xs font-bold text-[#4B5D8A] transition hover:border-[#2553EB] hover:text-[#2553EB]"
             >
               <ArrowRight className="h-4 w-4" />
-              <span className="hidden sm:inline">رجوع</span>
-            </Link>
+              <span className="hidden sm:inline">افتتاحية المدرسة</span>
+            </HomeLink>
             <div className="min-w-0 break-words">
               <p className="text-xs font-bold text-[#0D9488]">{school.school_name}{isDemo && ' • جلسة تجريبية'}</p>
               <h1 className="text-lg font-bold text-[#0F1D4A]">
@@ -653,7 +657,7 @@ ${shareUrl}
             </button>
             <button type="button" className="rounded-xl border border-[#DCE5F2] px-3 py-2 text-xs font-bold"
               onClick={() => {
-                sessionStorage.removeItem(`bousla_pin_${school.slug}`);
+                clearTabSession(`bousla_pin_${school.slug}`);
                 window.location.replace('/presenter');
               }}>
               تسجيل الخروج
@@ -671,8 +675,8 @@ ${shareUrl}
                 key={t.key}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                onClick={() => { setTab(t.key); setBulkMsg(''); setConfirmAttendance(false); }}
-                className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:gap-1.5 sm:px-4 sm:text-sm font-bold transition ${
+                onClick={() => setTab(t.key)}
+                className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] sm:gap-1.5 sm:px-4 sm:text-sm font-bold transition ${
                   active ? 'bg-[#2553EB] text-white shadow-sm' : 'text-[#526591] hover:bg-[#EDF4FF]'
                 }`}
               >

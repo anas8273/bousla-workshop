@@ -1,3 +1,5 @@
+import { readTabSession, saveTabSession, clearTabSession } from '../lib/tabSession';
+import { HomeLink } from '../components/HomeLink';
 import { durationLabel } from '../../shared/durationLabel';
 import { parsePositiveMinutes } from '../../shared/analytics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -116,7 +118,7 @@ function isProtectedSchool(school: OwnerSchoolRecord): boolean {
 
 function readStoredProfile(): OwnerProfile | null {
   try {
-    const raw = sessionStorage.getItem(OWNER_PROFILE_KEY);
+    const raw = readTabSession(OWNER_PROFILE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as OwnerProfile;
     return parsed?.email ? parsed : null;
@@ -126,10 +128,10 @@ function readStoredProfile(): OwnerProfile | null {
 }
 
 export const OwnerDashboard: React.FC = () => {
-  const [token, setToken] = useState<string>(() => sessionStorage.getItem(OWNER_TOKEN_KEY) || '');
+  const [token, setToken] = useState<string>(() => readTabSession(OWNER_TOKEN_KEY) || '');
   const [ownerProfile, setOwnerProfile] = useState<OwnerProfile | null>(() => readStoredProfile());
   const [schools, setSchools] = useState<OwnerSchoolRecord[] | null>(null);
-  const [validatingSession, setValidatingSession] = useState<boolean>(() => Boolean(sessionStorage.getItem(OWNER_TOKEN_KEY)));
+  const [validatingSession, setValidatingSession] = useState<boolean>(() => Boolean(readTabSession(OWNER_TOKEN_KEY)));
   const [refreshing, setRefreshing] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -168,9 +170,9 @@ export const OwnerDashboard: React.FC = () => {
   const requestNumber = useRef(0);
   const clearSession = useCallback((errorMessage = '') => {
     requestNumber.current += 1;
-    sessionStorage.removeItem(OWNER_TOKEN_KEY);
-    sessionStorage.removeItem(OWNER_PROFILE_KEY);
-    sessionStorage.removeItem('bousla_owner_pin');
+    clearTabSession(OWNER_TOKEN_KEY);
+    clearTabSession(OWNER_PROFILE_KEY);
+    clearTabSession('bousla_owner_pin');
     setToken('');
     setOwnerProfile(null);
     setSchools(null);
@@ -190,7 +192,7 @@ export const OwnerDashboard: React.FC = () => {
         const res = await api.ownerGetSchools(activeToken);
         if (id !== requestNumber.current) return;
         setSchools(res.schools || []);
-        sessionStorage.setItem(OWNER_TOKEN_KEY, activeToken);
+        saveTabSession(OWNER_TOKEN_KEY, activeToken);
         setToken(activeToken);
       } catch (err: any) {
         if (id !== requestNumber.current) return;
@@ -213,8 +215,8 @@ export const OwnerDashboard: React.FC = () => {
 
   // Validate existing session token on mount
   useEffect(() => {
-    sessionStorage.removeItem('bousla_owner_pin');
-    const savedToken = sessionStorage.getItem(OWNER_TOKEN_KEY);
+    clearTabSession('bousla_owner_pin');
+    const savedToken = readTabSession(OWNER_TOKEN_KEY);
     if (savedToken) {
       void loadSchools(savedToken, true);
     } else {
@@ -274,8 +276,8 @@ export const OwnerDashboard: React.FC = () => {
       name: res.name,
       picture: res.picture,
     };
-    sessionStorage.setItem(OWNER_TOKEN_KEY, res.token);
-    sessionStorage.setItem(OWNER_PROFILE_KEY, JSON.stringify(profile));
+    saveTabSession(OWNER_TOKEN_KEY, res.token);
+    saveTabSession(OWNER_PROFILE_KEY, JSON.stringify(profile));
     setOwnerProfile(profile);
     await loadSchools(res.token, false);
     soundEngine.playSuccess();
@@ -489,9 +491,9 @@ export const OwnerDashboard: React.FC = () => {
           <div className="studio-card w-full max-w-md rounded-3xl p-8 sm:p-9 space-y-6 text-center relative overflow-hidden">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-l from-[#2553EB] via-[#0D9488] to-[#0F1D4A]" />
 
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F1D4A] to-[#2553EB] text-white shadow-lg shadow-[#0F1D4A]/20">
+          <HomeLink aria-label="شعار الإدارة، العودة إلى الصفحة الرئيسية" className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F1D4A] to-[#2553EB] text-white shadow-lg shadow-[#0F1D4A]/20">
             <ShieldCheck className="h-8 w-8" />
-          </div>
+          </HomeLink>
 
           <div className="space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF3FF] px-3 py-1 text-[11px] font-bold text-[#2553EB]">
@@ -518,12 +520,11 @@ export const OwnerDashboard: React.FC = () => {
           </div>
 
           <div className="pt-1 flex items-center justify-center">
-            <Link
-              to="/"
+            <HomeLink
               className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-[#4B5D8A] underline underline-offset-4 hover:text-[#2553EB] transition-colors"
             >
               <span>العودة إلى الصفحة الرئيسية</span>
-            </Link>
+            </HomeLink>
           </div>
           </div>
         </div>
@@ -543,11 +544,11 @@ export const OwnerDashboard: React.FC = () => {
       {/* Sticky Sunlit Pearl Header */}
       <header className="sticky top-0 z-40 border-b border-[#DCE5F2] bg-white/88 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F1D4A] to-[#2553EB] text-white shadow-md shadow-[#0F1D4A]/15">
+          <div className="flex min-w-0 items-center gap-3">
+            <HomeLink aria-label="شعار الإدارة، العودة إلى الصفحة الرئيسية" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F1D4A] to-[#2553EB] text-white shadow-md shadow-[#0F1D4A]/15">
               <Shield className="h-5 w-5" />
-            </span>
-            <div>
+            </HomeLink>
+            <div className="min-w-0 break-words">
               <h1 className="text-base sm:text-lg font-bold text-[#0F1D4A]">لوحة المالك — إدارة النسخ والمدارس</h1>
               <p className="text-xs text-[#526591]">
                 {ownerProfile?.email ? `جلسة موثّقة: ${ownerProfile.email}` : 'إدارة المدارس والجلسات'}
@@ -556,12 +557,11 @@ export const OwnerDashboard: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              to="/"
-              className="rounded-xl border border-[#DCE5F2] bg-white px-3.5 py-2 text-xs font-bold text-[#4B5D8A] hover:border-[#2553EB] hover:text-[#2553EB] transition-colors"
+            <HomeLink
+              className="inline-flex min-h-11 items-center rounded-xl border border-[#DCE5F2] bg-white px-3.5 py-2 text-xs font-bold text-[#4B5D8A] hover:border-[#2553EB] hover:text-[#2553EB] transition-colors"
             >
               الرئيسية
-            </Link>
+            </HomeLink>
             <button
               type="button"
               onClick={handleLogout}

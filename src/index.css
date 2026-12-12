@@ -332,3 +332,20 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A recognisable target on both touch screens and keyboard navigation. */
+.bousla-home {
+  cursor: pointer;
+  text-decoration: none;
+  transition: box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.bousla-home:is(:hover,:focus-visible) {
+  border-color: #789eef;
+  box-shadow: 0 0 0 3px rgb(37 83 235 / .13);
+}
+.bousla-home:disabled { cursor: wait; opacity: .72; }
+button.bousla-home { border-radius: 1rem; }
+#stations:focus, h1[tabindex="-1"]:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bousla-home, .bousla-home svg { transition: none; }
+}

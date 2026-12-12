@@ -1,12 +1,14 @@
+import { cleanWorkshopPath, journeyState, journeyStep } from '../lib/navigation';
+import { HomeLink } from '../components/HomeLink';
 import { durationLabel } from '../../shared/durationLabel';
 import { ACTIVITY_STAGES, firstIncomplete, getCompletedStages, hasPreviousFiles, resumeStage } from '../../shared/workshopProgress';
 import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useLayoutEffect, useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useSearchParams, useLocation, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Sparkles, Lock, CheckCircle2, UserCheck, Compass } from 'lucide-react';
 import { api } from '../lib/api';
-import { DraftContext, clearDraft, readDraft } from '../lib/workshopDraft';
+import { DraftContext, clearDraft, readDraft, isTemporaryDraft } from '../lib/workshopDraft';
 import { soundEngine } from '../lib/sound';
 import {
   PRE_ASSESSMENT_QUESTIONS,
@@ -67,6 +69,13 @@ export const WorkshopPage: React.FC = () => {
   const { slug = 'demo' } = useParams();
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const restoredLink = useRef(false);
+  const currentEntry = useRef(location.key);
+  useLayoutEffect(() => {
+    currentEntry.current = location.key;
+    return () => { currentEntry.current = ''; };
+  }, [location.key]);
   const recoveryToken = new URLSearchParams(location.hash.slice(1)).get('resume') || searchParams.get('resume');
   const skipCurtainFromNav = Boolean(
     (location.state as { skipCurtain?: boolean } | null)?.skipCurtain || recoveryToken
@@ -79,7 +88,7 @@ export const WorkshopPage: React.FC = () => {
   const saveVersion = useRef(0);
   const [school, setSchool] = useState<SchoolConfig | null>(null);
   const [bundle, setBundle] = useState<ParticipantBundle | null>(null);
-  const [stage, setStage] = useState<WorkshopStage>('warmup');
+  const [initialStage, setInitialStage] = useState<WorkshopStage>('warmup');
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState('');
 
@@ -92,13 +101,24 @@ export const WorkshopPage: React.FC = () => {
   // Sync status indicator
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'local' | 'error'>('idle');
   const [toast, setToast] = useState('');
-  const [curtainDismissed, setCurtainDismissed] = useState(skipCurtainFromNav);
+  const curtainDismissed = skipCurtainFromNav;
+  const stage = bundle ? journeyStep(location.state, bundle, initialStage) : 'warmup';
+  const changeScreen = useCallback((open: boolean, next: WorkshopStage, record: ParticipantBundle | null, replace = false) => {
+    if (location.key !== currentEntry.current) return;
+    navigate(cleanWorkshopPath(location.pathname, location.search), {
+      state: journeyState(open, record, next), replace,
+    });
+  }, [navigate, location]);
+  const showOpening = () => {
+    if (savingRef.current || joining) return;
+    changeScreen(false, stage, bundle);
+  };
 
   // A CTA can be below the fold on a phone. Do not retain its scroll position
   // when switching from the film to the form or to a returning participant's files.
   useLayoutEffect(() => {
     if (!loading) window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [loading, curtainDismissed, bundle?.participant.id]);
+  }, [loading, curtainDismissed, bundle?.participant.id, stage, location.key]);
 
   const storageKey = `bousla_token_${slug.toLowerCase()}`;
 
@@ -112,8 +132,19 @@ export const WorkshopPage: React.FC = () => {
   const [previousFileId, setPreviousFileId] = useState('');
   const waitingForClose = useRef(false);
 
-  // Load school & attempt resume
+  useLayoutEffect(() => {
+    waitingForClose.current = false;
+    setPreviousFileId('');
+    setConflict(null);
+    setSyncStatus('idle');
+  }, [location.key, stage]);
+
+  // Load once per school. Cleaning a private return link does not start a second request.
   useEffect(() => {
+    if (!recoveryToken && restoredLink.current) {
+      restoredLink.current = false;
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setPageError('');
@@ -122,7 +153,7 @@ export const WorkshopPage: React.FC = () => {
     setPreviousFileId('');
     setBundle(null);
     waitingForClose.current = false;
-    setStage('warmup');
+    setInitialStage('warmup');
 
     const linkToken = recoveryToken;
 
@@ -140,12 +171,10 @@ export const WorkshopPage: React.FC = () => {
             if (!cancelled && pBundle.school.slug.toLowerCase() === schoolRes.school.slug.toLowerCase()) {
               setStorageLimited(!storeLocally(canonicalKey, pBundle.participant.recovery_token));
               setBundle(pBundle);
-              setStage(resumeStage(pBundle));
+              setInitialStage(resumeStage(pBundle));
               if (linkToken) {
-                const clean = new URL(window.location.href);
-                clean.searchParams.delete('resume');
-                clean.hash = '';
-                window.history.replaceState(window.history.state, '', clean);
+                restoredLink.current = true;
+                changeScreen(true, resumeStage(pBundle), pBundle, true);
               }
             } else if (!cancelled && linkToken) {
               throw new Error('رابط الاستكمال يخص ورشة أخرى. استخدمي رابط ورشتك الشخصي.');
@@ -176,7 +205,7 @@ export const WorkshopPage: React.FC = () => {
 
   // Live Mode Polling: sync school active_stage smoothly without erasing drafts!
   useEffect(() => {
-    if (!bundle) return;
+    if (!bundle || !curtainDismissed) return;
     let cancelled = false;
     let polling = false;
     const activeSlug = bundle.school.slug;
@@ -210,7 +239,7 @@ export const WorkshopPage: React.FC = () => {
         // Keep the open form available while connectivity recovers.
       } finally { polling = false; }
     };
-    if (stage === 'certificate' || previousFileId) void refresh();
+    if (stage === 'certificate' || previousFileId || bundle.school.mode === 'live') void refresh();
     const timer = setInterval(refresh, 6000);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('online', refresh);
@@ -220,10 +249,11 @@ export const WorkshopPage: React.FC = () => {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [bundle?.participant.id, stage, showToast, previousFileId]);
+  }, [bundle?.participant.id, stage, showToast, previousFileId, curtainDismissed]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (joining) return;
     if (!school || displayName.trim().length < 2) {
       setJoinError('يرجى كتابة اسمك الكامل كما ترغبين ظهوره في الشهادة.');
       return;
@@ -234,7 +264,7 @@ export const WorkshopPage: React.FC = () => {
       const pBundle = await api.joinWorkshop(school.slug, { displayName: displayName.trim() });
       setStorageLimited(!storeLocally('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token));
       setBundle(pBundle);
-      setStage(resumeStage(pBundle));
+      setInitialStage(resumeStage(pBundle));
       soundEngine.playSuccess();
     } catch (err: any) {
       setJoinError(err?.message || 'تعذر الانضمام، حاولي مجددًا.');
@@ -246,9 +276,6 @@ export const WorkshopPage: React.FC = () => {
   const completedStages = bundle ? getCompletedStages(bundle) : [];
   const completionPct = Math.round((completedStages.length / ACTIVITY_STAGES.length) * 100);
   const missing = bundle && firstIncomplete(bundle);
-  useEffect(() => {
-    if (stage === 'certificate' && missing) setStage(missing);
-  }, [stage, missing]);
 
   const navigateStage = useCallback(
     (next: WorkshopStage, saved = bundle) => {
@@ -272,15 +299,18 @@ export const WorkshopPage: React.FC = () => {
       setPreviousFileId('');
       setConflict(null);
       setSyncStatus('idle');
-      setStage(next);
-      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      if (next === stage) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        return;
+      }
+      changeScreen(true, next, saved);
     },
-    [bundle, showToast]
+    [bundle, showToast, changeScreen, stage]
   );
 
   // Move on only if the participant saved and asked to continue. Do not discard a new local edit.
   useEffect(() => {
-    if (!waitingForClose.current || !bundle || stage !== 'week_plan' || missing) return;
+    if (!curtainDismissed || !waitingForClose.current || !bundle || stage !== 'week_plan' || missing) return;
     if (syncStatus === 'error' || syncStatus === 'local') {
       waitingForClose.current = false;
       return;
@@ -289,7 +319,7 @@ export const WorkshopPage: React.FC = () => {
       setToast('');
       navigateStage('certificate');
     }
-  }, [bundle, stage, missing, syncStatus, navigateStage]);
+  }, [bundle, stage, missing, syncStatus, navigateStage, curtainDismissed]);
 
   if (loading) {
     return (
@@ -308,18 +338,17 @@ export const WorkshopPage: React.FC = () => {
         <div className="studio-card max-w-md rounded-3xl p-8 text-center space-y-4">
           <p className="text-lg font-bold text-[#0F1D4A]">{pageError || 'تعذر العثور على هذه الورشة.'}</p>
           <button type="button" className="rounded-xl border p-2" onClick={() => setRetry(n => n + 1)}>إعادة المحاولة</button>
-          <Link
-            to="/"
+          <HomeLink
             className="inline-flex items-center gap-2 rounded-xl bg-[#2553EB] px-5 py-2.5 text-sm font-bold text-white"
           >
             العودة للصفحة الرئيسية
-          </Link>
+          </HomeLink>
         </div>
       </div>
     );
   }
 
-  // ==================== ALWAYS SHOW SUNLIT VIDEO CURTAIN ON ENTRY (EVEN FOR RETURNING USERS!) ====================
+  // A direct school link opens its own welcome. A code from the lobby skips the second film.
   if (!curtainDismissed) {
     return (
       <>
@@ -335,7 +364,7 @@ export const WorkshopPage: React.FC = () => {
           sessionMode={school.mode}
           isDemo={Boolean(school.is_demo)}
           returningName={bundle?.participant.display_name}
-          onEnter={() => setCurtainDismissed(true)}
+          onEnter={() => changeScreen(true, stage, bundle)}
         />
         {Boolean(school.is_demo) && <PublicPlatformFooter flushTop />}
       </>
@@ -348,27 +377,24 @@ export const WorkshopPage: React.FC = () => {
         <AmbientStageBg stage="warmup" />
         <header className="border-b border-[#DCE5F2] bg-white/88 backdrop-blur-xl">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setCurtainDismissed(false)}
-                aria-label="العودة إلى الافتتاحية"
-                title="العودة إلى الافتتاحية"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border border-[#DCE5F2] bg-white px-2.5 text-xs font-bold text-[#4B5D8A] transition hover:border-[#2553EB] hover:text-[#2553EB] shrink-0"
-              >
-                <ArrowRight className="h-4 w-4" />
-                <span className="hidden sm:inline">رجوع</span>
-              </button>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2553EB] to-[#0D9488] text-white">
-                <Compass className="h-5 w-5" />
+            <button
+              type="button"
+              onClick={showOpening}
+              disabled={joining}
+              aria-label="البوصلة التربوية، العودة إلى افتتاحية المدرسة"
+              title="العودة إلى افتتاحية المدرسة"
+              className="bousla-home flex min-h-11 min-w-0 items-center gap-2 text-right"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2553EB] to-[#0D9488] text-white">
+                <Compass aria-hidden="true" className="h-5 w-5" />
               </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-[#0F1D4A]">{school.school_name}</p>
-                <p className="truncate text-[11px] font-bold text-[#2553EB]">
-                  {school.presenter_role}: أ. {school.presenter_name}
-                </p>
-              </div>
-            </div>
+              <span className="min-w-0">
+                <span className="block break-words text-sm font-bold leading-snug text-[#0F1D4A]">{school.school_name}</span>
+                <span className="block truncate text-[11px] font-bold text-[#2553EB]">
+                  <ArrowRight aria-hidden="true" className="inline h-3.5 w-3.5" /> الافتتاحية
+                </span>
+              </span>
+            </button>
             <Link
               to={`/presenter/${school.slug}`}
               className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-[#2553EB] bg-white px-3.5 py-2 text-xs font-bold text-[#2553EB] hover:bg-[#2553EB] hover:text-white"
@@ -383,7 +409,7 @@ export const WorkshopPage: React.FC = () => {
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              className="lg:col-span-6 space-y-5"
+              className="min-w-0 lg:col-span-6 space-y-5"
             >
               {Boolean(school.is_demo) && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
@@ -411,7 +437,7 @@ export const WorkshopPage: React.FC = () => {
               </p>
 
               {/* 1-Step Google OR Name Entry Card */}
-              <form onSubmit={handleJoin} className="studio-card rounded-3xl p-6 space-y-4">
+              <form onSubmit={handleJoin} className="studio-card rounded-3xl p-4 sm:p-6 space-y-4">
                 <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm leading-relaxed text-teal-900">
                   سبق أن شاركتِ؟ افتحي رابط الاستكمال الشخصي أو عودي من المتصفح نفسه لاستكمال خطواتكِ. إدخال الاسم مجددًا ينشئ مشاركة جديدة.
                 </p>
@@ -428,7 +454,7 @@ export const WorkshopPage: React.FC = () => {
                     const pBundle = await api.joinWithGoogle(school.slug, credential);
                     setStorageLimited(!storeLocally('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token));
                     setBundle(pBundle);
-                    setStage(resumeStage(pBundle));
+                    setInitialStage(resumeStage(pBundle));
                     soundEngine.playSuccess();
                   }}
                 />
@@ -458,7 +484,7 @@ export const WorkshopPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={joining}
-                  className="bousla-primary min-h-[52px] w-full gap-2 px-6 text-base"
+                  className="bousla-primary min-h-[52px] w-full gap-2 px-3 text-base"
                 >
                   <UserCheck className="h-5 w-5" />
                   <span>{joining ? 'جارٍ الدخول للورشة...' : 'ابدئي الرحلة الآن'}</span>
@@ -468,17 +494,17 @@ export const WorkshopPage: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#526591]">
                 <span>
-                  {school.presenter_role}: <strong className="text-[#0F1D4A]">أ. {school.presenter_name}</strong>
+                  {school.presenter_role} <strong className="text-[#0F1D4A]">{school.is_demo ? '' : 'أ. '}{school.presenter_name.replace(/^أ\.\s*/, '')}</strong>
                 </span>
                 {school.principal_name && (
                   <span>
-                    مديرة المدرسة: <strong className="text-[#0F1D4A]">أ. {school.principal_name}</strong>
+                    مديرة المدرسة <strong className="text-[#0F1D4A]">{school.is_demo ? '' : 'أ. '}{school.principal_name.replace(/^أ\.\s*/, '')}</strong>
                   </span>
                 )}
               </div>
             </motion.div>
 
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0B1636] via-[#132961] to-[#0D3D4E] border border-amber-300/25 shadow-2xl shadow-[#0B1636]/25 p-4 sm:p-6">
                 <div
                   aria-hidden="true"
@@ -513,10 +539,10 @@ export const WorkshopPage: React.FC = () => {
       const saved = await action();
       if (clearLocal) clearDraft(draftKey);
       setBundle(saved);
-      setSyncStatus('saved');
+      if (currentEntry.current === location.key) setSyncStatus('saved');
       return saved;
     } catch (error) {
-      setSyncStatus('error');
+      if (currentEntry.current === location.key) setSyncStatus('error');
       throw error;
     } finally {
       savingRef.current = false;
@@ -559,12 +585,10 @@ export const WorkshopPage: React.FC = () => {
           window.scrollTo({ top: 0, behavior: 'instant' });
         } : undefined}
         onNavigate={navigateStage}
-        onReplayCurtain={() => {
-          setCurtainDismissed(false);
-          window.scrollTo({top: 0, behavior: 'instant'});
-        }}
+        onReplayCurtain={showOpening}
         liveStage={bundle.school.mode === 'live' ? bundle.school.active_stage : undefined}
-        syncStatus={syncStatus === 'idle' && readDraft(draftKey) ? 'local' : syncStatus}
+        syncStatus={isTemporaryDraft(draftKey) && syncStatus !== 'saving'
+          ? 'temporary' : syncStatus === 'idle' && readDraft(draftKey) ? 'local' : syncStatus}
         schoolName={`${bundle.school.school_name} • ${bundle.participant.display_name}`}
       />
 
@@ -674,24 +698,24 @@ export const WorkshopPage: React.FC = () => {
               >
                 <div className="studio-card overflow-hidden rounded-3xl">
                   {/* Sunlit Visual Header + Saudi Guide Bubble */}
-                  <div className="relative h-44 sm:h-52 w-full">
+                  <div className="relative flex w-full items-end min-h-44 sm:min-h-52">
                     <img
                       src="/media/hero-poster.jpg"
                       alt="الافتتاح والتهيئة"
-                      className="h-full w-full object-cover"
+                      className="absolute inset-0 h-full w-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0F1D4A]/85 via-[#0F1D4A]/35 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 flex items-end gap-4 p-5 text-white">
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0F1D4A]/85 via-[#0F1D4A]/60 to-[#0F1D4A]/35" />
+                    <div className="relative w-full flex items-end gap-3 p-4 sm:p-5 text-white">
                       <img
                         src="/media/guide-maram.jpg"
                         alt="أ. مرام"
                         className="h-14 w-14 shrink-0 rounded-full border-2 border-white object-cover shadow-lg"
                       />
-                      <div>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md">
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#10234F]/70 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md">
                           الافتتاح والتهيئة{school.duration_minutes === 45 ? ' • ٣ دقائق' : ''}
                         </span>
-                        <h2 className="mt-1 text-2xl sm:text-3xl font-bold">
+                        <h2 className="mt-1 break-words text-xl sm:text-3xl font-bold">
                           أهلًا بكِ{' '}
                           {/^(أ\.|أ\/|الأستاذة)/.test(bundle.participant.display_name.trim())
                             ? bundle.participant.display_name
@@ -888,17 +912,18 @@ export const WorkshopPage: React.FC = () => {
         <div className="studio-card flex items-center justify-between gap-2 rounded-2xl px-3 py-2 max-[380px]:grid max-[380px]:grid-cols-[1fr_auto_1fr] max-[380px]:gap-1 max-[380px]:px-1.5 sm:px-4 sm:py-2.5 shadow-xl shadow-[#0F1D4A]/12">
           <button
             type="button"
-            disabled={!prevStage}
+            disabled={syncStatus === 'saving'}
             onClick={() => {
-              if (prevStage) {
+              if (!prevStage) showOpening();
+              else {
                 soundEngine.playTick();
                 navigateStage(isLiveLockedAhead ? bundle.school.active_stage : prevStage);
               }
             }}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-white px-3 sm:px-4 text-xs sm:text-sm font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB] disabled:opacity-40 disabled:pointer-events-none"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-white px-1.5 min-[381px]:px-3 sm:px-4 text-xs sm:text-sm font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB] disabled:opacity-40 disabled:pointer-events-none"
           >
             <ArrowRight className="h-4 w-4 shrink-0 min-[381px]:block hidden" />
-            <span>{isLiveLockedAhead ? 'للجلسة' : 'السابق'}</span>
+            <span>{!prevStage ? 'الافتتاحية' : isLiveLockedAhead ? 'للجلسة' : 'السابق'}</span>
           </button>
 
           <div className="min-w-0 flex-1 text-center px-1">
@@ -919,13 +944,12 @@ export const WorkshopPage: React.FC = () => {
                 soundEngine.playTick();
                 navigateStage(nextStage);
               } else {
-                setCurtainDismissed(false);
-                window.scrollTo({top: 0, behavior: 'instant'});
+                showOpening();
               }
             }}
             className="bousla-primary min-h-11 gap-1.5 px-3.5 text-xs max-[380px]:px-1 sm:px-5 sm:text-sm"
           >
-            <span>{!nextStage ? 'الرئيسية' : isNextLockedByLive ? 'بانتظار المدرّبة' : nextStage === 'certificate' && missing && completedStages.includes(stage) ? 'إكمال المتبقي' : 'التالي'}</span>
+            <span>{!nextStage ? 'الافتتاحية' : isNextLockedByLive ? 'بانتظار المدرّبة' : nextStage === 'certificate' && missing && completedStages.includes(stage) ? 'إكمال المتبقي' : 'التالي'}</span>
             {isNextLockedByLive ? <Lock className="h-3.5 w-3.5 shrink-0 max-[380px]:hidden" /> : <ArrowLeft className="h-4 w-4 shrink-0 max-[380px]:hidden" />}
           </button>
         </div>

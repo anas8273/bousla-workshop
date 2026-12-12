@@ -142,21 +142,21 @@ export const StationPriority: React.FC<StationPriorityProps> = ({ initialData, o
     <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-4xl space-y-5">
       {/* Unified Sunlit Editorial Header */}
       <div className="studio-card relative overflow-hidden rounded-3xl">
-        <div className="relative h-44 sm:h-52 w-full">
+        <div className="relative flex w-full items-end min-h-44 sm:min-h-52">
           <img
             src="/media/scene-priority.jpg"
             alt="مشهد المحطة الثانية: اختاري الأولويات"
-            className="h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover"
           />
           <div
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(180deg, rgba(15, 29, 74, 0.22) 0%, rgba(15, 29, 74, 0.78) 100%)',
+                'linear-gradient(180deg, rgba(15, 29, 74, 0.46) 0%, rgba(15, 29, 74, 0.88) 100%)',
             }}
           />
-          <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 text-white">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-md">
+          <div className="relative w-full p-5 sm:p-6 text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-[#10234F]/70 px-3 py-1 text-xs font-bold backdrop-blur-md">
               <Layers className="h-3.5 w-3.5 text-amber-300" />
               <span>المحطة ٢ من ٤ • تحدي الـ ١٥ دقيقة الأخيرة</span>
             </span>
@@ -176,7 +176,7 @@ export const StationPriority: React.FC<StationPriorityProps> = ({ initialData, o
       </div>
 
       {/* Live Compact Telemetry Strip (Protection % + Live 15-Minute Budget + Sorted Count) */}
-      <div className="sticky top-[124px] sm:top-[76px] z-30 studio-card rounded-2xl px-4 py-3 border border-[#2553EB]/20 bg-white/95 backdrop-blur-xl shadow-md">
+      <div className="min-[1024px]:sticky min-[1024px]:top-[108px] z-30 studio-card rounded-2xl px-4 py-3 border border-[#2553EB]/20 bg-white/95 backdrop-blur-xl shadow-md">
         <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center text-center">
           <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5">
             <ShieldCheck className={`h-5 w-5 shrink-0 ${protectionPct >= 75 ? 'text-[#0D9488]' : 'text-amber-500'}`} />
