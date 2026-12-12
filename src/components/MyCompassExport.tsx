@@ -23,7 +23,6 @@ interface MyCompassExportProps {
     barrier: string;
     nextAdjustment: string;
   }) => Promise<void>;
-  onGoToCertificate: () => void;
 }
 
 function safeParse<T>(json?: string): Partial<T> {
@@ -39,7 +38,6 @@ export const MyCompassExport: React.FC<MyCompassExportProps> = ({
   bundle,
   onSaveWeekPlan,
   onSubmitFollowup,
-  onGoToCertificate,
 }) => {
   const goal = safeParse<GoalStationData>(bundle.products.goal?.data_json);
   const priority = safeParse<PriorityStationData>(bundle.products.priority?.data_json);
@@ -117,7 +115,6 @@ export const MyCompassExport: React.FC<MyCompassExportProps> = ({
     try {
       await onSaveWeekPlan(weekPlan);
       soundEngine.playSuccess();
-      onGoToCertificate();
     } catch (e: any) {
       setActionError(e?.message || 'تعذر حفظ الخطة الأسبوعية، يرجى المحاولة مجددًا.');
     } finally {
@@ -361,7 +358,7 @@ export const MyCompassExport: React.FC<MyCompassExportProps> = ({
           className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#2553EB] px-7 py-3 text-base font-bold text-white shadow-lg shadow-[#2553EB]/25 transition hover:bg-[#1D44C8] disabled:opacity-50"
         >
           <CheckCircle2 className="h-5 w-5" />
-          <span>{saving ? 'جارٍ الحفظ...' : 'حفظ الخطة والانتقال لشهادة الحضور'}</span>
+          <span>{saving ? 'جارٍ الحفظ...' : 'حفظ الخطة والمتابعة'}</span>
           <ArrowLeft className="h-4 w-4" />
         </button>
       </div>

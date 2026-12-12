@@ -1,3 +1,5 @@
+import { firstIncomplete } from '../shared/workshopProgress';
+import { validDate, certificateDateError } from '../shared/certificates';
 import { Hono } from 'hono';
 import { sign, verify, verifyWithJwks } from 'hono/jwt';
 import { bodyLimit } from 'hono/body-limit';
@@ -59,19 +61,6 @@ app.use('/api/*', async (c, next) => {
   }
   await next();
 });
-
-function validDate(value: string) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) &&
-    new Date(value).toISOString().slice(0, 10) === value;
-}
-
-function certificateDateError(school: SchoolConfig) {
-  if (school.is_demo) return '';
-  if (!validDate(school.session_date)) return 'يرجى أن تثبّت مقدمة الورشة تاريخ اللقاء الفعلي في الإعدادات قبل إصدار الوثيقة.';
-  const todayInRiyadh = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
-  return school.session_date > todayInRiyadh ? 'يبدأ إصدار الوثائق في تاريخ انعقاد اللقاء بتوقيت الرياض.' : '';
-}
-
 
 function randomToken(bytes = 16): string {
   const arr = new Uint8Array(bytes);
@@ -380,8 +369,8 @@ async function buildParticipantBundle(db: D1Database, token: string) {
       .bind(participant.id)
       .all<StationProductRecord>(),
     db
-      .prepare("SELECT * FROM certificates WHERE participant_id = ? AND status = 'active' ORDER BY version DESC LIMIT 1")
-      .bind(participant.id)
+      .prepare("SELECT * FROM certificates WHERE participant_id = ? AND school_id = ? ORDER BY (status = 'active') DESC, version DESC LIMIT 1")
+      .bind(participant.id, school.id)
       .first<CertificateRecord>(),
     db
       .prepare('SELECT * FROM satisfaction_responses WHERE participant_id = ? LIMIT 1')
@@ -407,7 +396,8 @@ async function buildParticipantBundle(db: D1Database, token: string) {
     participant,
     assessments: assessmentsRes.results || [],
     products: productsMap,
-    certificate: cert ? withSnapshot(cert) : null,
+    certificate: cert?.status === 'active' ? withSnapshot(cert) : null,
+    certificateWithdrawn: cert?.status === 'revoked',
     satisfaction: satisfaction || null,
     followup: acceptedFollowup,
     followupDraft: acceptedFollowup ? null : followup,
@@ -586,7 +576,8 @@ app.use('/api/participant/:token/*', async (c, next) => {
     }
     if (action[0] === 'station') stage = action[1] as StationKey;
     if (action[0] === 'followup') stage = 'week_plan';
-    if (action[0] === 'satisfaction' || action[0] === 'certificate') stage = 'certificate';
+    // The certificate route checks the stage after looking up an already issued copy.
+    if (action[0] === 'satisfaction') stage = 'certificate';
     if (stage && STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf(school.active_stage)) {
       return c.json({ error: 'لم تفتح مقدمة الورشة هذه المرحلة بعد.' }, 409);
     }
@@ -858,14 +849,31 @@ app.post('/api/participant/:token/followup', async (c) => {
   return c.json({ ok: true, bundle });
 });
 
-function issueCertificate(db: D1Database, participantId: string, schoolId: string, onlyFirst: boolean, code = randomVerifyCode()) {
-  return db.prepare(`INSERT INTO certificates (id, participant_id, school_id, verify_code, recipient_name, version, status)
+// Same eight requirements as firstIncomplete(). Check inside INSERT as well as in the UI.
+// A draft, a practice attempt or another school's record must never count.
+const completedSql = `length(trim(p.warmup_challenge)) > 0
+  AND (SELECT COUNT(DISTINCT a.attempt_type) FROM assessments a
+       WHERE a.participant_id = p.id AND a.school_id = p.school_id AND a.attempt_type IN ('pre','post')) = 2
+  AND (SELECT COUNT(DISTINCT sp.station_key) FROM station_products sp
+       WHERE sp.participant_id = p.id AND sp.school_id = p.school_id AND sp.status = 'saved'
+         AND sp.station_key IN ('goal','priority','time','classroom','week_plan')) = 5`;
+
+function newIssueError(school: SchoolConfig) {
+  return school.mode === 'live' && school.active_stage !== 'certificate'
+    ? 'افتحي الختام في الجلسة المباشرة قبل إصدار الشهادات.'
+    : certificateDateError(school);
+}
+
+function issueCertificate(db: D1Database, participantId: string, schoolId: string, onlyFirst: boolean, replacement?: { code: string; sourceId: string }) {
+  return db.prepare(`INSERT INTO certificates (id, participant_id, school_id, verify_code, recipient_name, version, status, snapshot_json)
     SELECT ?1, p.id, p.school_id, ?2, p.display_name,
-      1 + COALESCE((SELECT MAX(version) FROM certificates WHERE participant_id = p.id), 0), 'active'
+      1 + COALESCE((SELECT MAX(version) FROM certificates WHERE participant_id = p.id), 0), 'active',
+      (SELECT snapshot_json FROM certificates WHERE id = ?6 AND participant_id = p.id AND school_id = p.school_id)
     FROM participants p WHERE p.id = ?3 AND p.school_id = ?4 AND p.attendance_status = 'confirmed'
+      AND (?6 IS NOT NULL OR (${completedSql}))
       AND NOT EXISTS (SELECT 1 FROM certificates WHERE participant_id = p.id AND (?5 = 1 OR status = 'active'))
     ON CONFLICT(participant_id) WHERE status = 'active' DO NOTHING`)
-    .bind(crypto.randomUUID(), code, participantId, schoolId, onlyFirst ? 1 : 0);
+    .bind(crypto.randomUUID(), replacement?.code ?? randomVerifyCode(), participantId, schoolId, onlyFirst ? 1 : 0, replacement?.sourceId ?? null);
 }
 
 // Participant: request/issue attendance certificate (idempotent, respects school cert_policy)
@@ -876,6 +884,10 @@ app.post('/api/participant/:token/certificate', async (c) => {
 
   if (bundle.certificate) {
     return c.json({ certificate: bundle.certificate, bundle });
+  }
+
+  if (bundle.school.mode === 'live' && bundle.school.active_stage !== 'certificate') {
+    return c.json({ error: 'لم تفتح مقدمة الورشة هذه المرحلة بعد.' }, 409);
   }
 
   // Never issue a certificate if attendance was explicitly marked absent by presenter
@@ -893,15 +905,13 @@ app.post('/api/participant/:token/certificate', async (c) => {
   if (bundle.school.cert_policy === 'manual') {
     return c.json({ pendingApproval: true, error: 'تصدر مقدمة الورشة الشهادة من لوحة الحضور. يمكنكِ العودة هنا بعد الإصدار.' }, 403);
   }
+  if (bundle.certificateWithdrawn) return c.json({ error: 'أُلغيت النسخة السابقة. راجعي المدرّبة لإعادة الإصدار.' }, 409);
   const demoApproval = bundle.school.is_demo && bundle.participant.attendance_status === 'pending';
-  if (demoApproval) {
-    const saved = Object.values(bundle.products).filter(p => p?.status === 'saved').length;
-    if (saved < 2 && !bundle.assessments.some(a => a.attempt_type === 'post')) {
-      return c.json({ error: 'لرؤية نموذج الشهادة، أكملي محطتين أو القياس البعدي في المعاينة.' }, 400);
-    }
-  } else if (bundle.participant.attendance_status !== 'confirmed') {
+  if (!demoApproval && bundle.participant.attendance_status !== 'confirmed') {
     return c.json({ pendingApproval: true, error: 'شهادة الحضور بانتظار تأكيد حضورك من مقدمة الورشة.' }, 403);
   }
+  const missing = firstIncomplete(bundle);
+  if (missing) return c.json({ error: 'أكملي جميع خطوات الورشة قبل إصدار الشهادة.', nextStage: missing }, 409);
   await c.env.DB.batch([
     ...(demoApproval ? [c.env.DB.prepare("UPDATE participants SET attendance_status = 'confirmed' WHERE id = ? AND attendance_status = 'pending'").bind(bundle.participant.id)] : []),
     issueCertificate(c.env.DB, bundle.participant.id, bundle.school.id, true),
@@ -1090,9 +1100,11 @@ app.get('/api/presenter/:slug/overview', async (c) => {
   const { school } = auth;
 
   const [participantsRes, assessmentsRes, productsRes, certsRes, satRes, followupsRes, executionProof] = await Promise.all([
-    c.env.DB.prepare('SELECT id, school_id, display_name, recovery_token, attendance_status, warmup_challenge, lesson_topic, grade_level, created_at, last_seen_at FROM participants WHERE school_id = ? ORDER BY created_at DESC')
+    c.env.DB.prepare(`SELECT id, school_id, display_name, recovery_token, attendance_status, warmup_challenge,
+      lesson_topic, grade_level, created_at, last_seen_at, (${completedSql}) AS workshop_complete
+      FROM participants p WHERE school_id = ? ORDER BY created_at DESC`)
       .bind(school.id)
-      .all<ParticipantRecord>(),
+      .all<ParticipantRecord & { workshop_complete: number }>(),
     c.env.DB.prepare('SELECT * FROM assessments WHERE school_id = ?').bind(school.id).all<AssessmentRecord>(),
     c.env.DB.prepare('SELECT * FROM station_products WHERE school_id = ?').bind(school.id).all<StationProductRecord>(),
     c.env.DB.prepare('SELECT * FROM certificates WHERE school_id = ? ORDER BY issued_at DESC')
@@ -1159,7 +1171,8 @@ app.get('/api/presenter/:slug/overview', async (c) => {
       pre,
       post,
       savedStations,
-      certificate: activeCert,
+      certificate: activeCert ? withSnapshot(activeCert) : null,
+      has_certificate_history: certs.some(cert => cert.participant_id === p.id),
       satisfaction: sat,
       followup,
     };
@@ -1185,10 +1198,7 @@ app.get('/api/presenter/:slug/overview', async (c) => {
     }
   }
 
-  const requiredStations: StationKey[] = ['goal', 'priority', 'time', 'classroom', 'week_plan'];
-  const completedAllCount = roster.filter(
-    (r) => Boolean(r.pre) && Boolean(r.post) && requiredStations.every((k) => r.savedStations.includes(k))
-  ).length;
+  const completedAllCount = roster.filter(r => r.workshop_complete).length;
 
   return c.json({
     school: sanitizePublicSchool(school),
@@ -1315,14 +1325,22 @@ app.patch('/api/presenter/:slug/participants/:participantId', async (c) => {
     return c.json({ error: 'يجب تأكيد الحضور قبل إصدار الشهادة.' }, 400);
   }
   if (body.issueCertificate) {
-    const issueError = certificateDateError(school);
+    const issueError = newIssueError(school);
     if (issueError) return c.json({ error: issueError }, 409);
+    const complete = await c.env.DB.prepare(`SELECT 1 FROM participants p WHERE p.id = ? AND p.school_id = ? AND ${completedSql}`)
+      .bind(pid, school.id).first();
+    if (!complete) return c.json({ error: 'لم تُكمل المشاركة جميع خطوات الورشة.' }, 409);
     if (participant.attendance_status === 'absent' && body.attendanceStatus !== 'confirmed') return c.json({ error: 'يلزم تأكيد حضور المشاركة أولًا.' }, 409);
   }
   const update = c.env.DB.prepare(`UPDATE participants SET display_name = COALESCE(?, display_name),
     attendance_status = COALESCE(?, attendance_status) WHERE id = ? AND school_id = ?`)
     .bind(body.displayName?.trim() ?? null, body.issueCertificate ? 'confirmed' : body.attendanceStatus ?? null, pid, school.id);
-  await c.env.DB.batch([update, ...(body.issueCertificate ? [issueCertificate(c.env.DB, pid, school.id, false)] : [])]);
+  const changes = await c.env.DB.batch([update, ...(body.issueCertificate ? [issueCertificate(c.env.DB, pid, school.id, false)] : [])]);
+  if (body.issueCertificate && !changes[1]?.meta.changes) {
+    const active = await c.env.DB.prepare("SELECT 1 FROM certificates WHERE school_id = ? AND participant_id = ? AND status = 'active'")
+      .bind(school.id, pid).first();
+    if (!active) return c.json({ error: 'تغيّرت بيانات المشاركة. راجعي اكتمال خطواتها وحالة الحضور.' }, 409);
+  }
 
   return c.json({ ok: true });
 });
@@ -1396,12 +1414,13 @@ app.post('/api/presenter/:slug/bulk-certificates', async (c) => {
   if ('error' in auth) return c.json({ error: auth.error }, auth.status);
   const { school } = auth;
 
-  const dateError = certificateDateError(school);
+  const dateError = newIssueError(school);
   if (dateError) return c.json({ error: dateError }, 409);
   const result = await c.env.DB.prepare(`INSERT INTO certificates
     (id, participant_id, school_id, verify_code, recipient_name, version, status)
     SELECT lower(hex(randomblob(16))), p.id, p.school_id, 'BSL-' || upper(hex(randomblob(3))) || '-' || upper(hex(randomblob(4))),
       p.display_name, 1, 'active' FROM participants p WHERE p.school_id = ? AND p.attendance_status = 'confirmed'
+      AND ${completedSql}
       AND NOT EXISTS (SELECT 1 FROM certificates ct WHERE ct.participant_id = p.id)`).bind(school.id).run();
   return c.json({ ok: true, issuedCount: result.meta.changes });
 });
@@ -1426,7 +1445,12 @@ app.post('/api/presenter/:slug/certificates/:certId/revoke', async (c) => {
   const reissuedCode = body.reissue ? randomVerifyCode() : null;
   const withdraw = c.env.DB.prepare("UPDATE certificates SET status = 'revoked', revoke_reason = ? WHERE id = ? AND school_id = ? AND status = 'active'")
     .bind(reason, cert.id, school.id);
-  await c.env.DB.batch([withdraw, ...(reissuedCode ? [issueCertificate(c.env.DB, cert.participant_id, school.id, false, reissuedCode)] : [])]);
+  const changed = await c.env.DB.batch([withdraw, ...(reissuedCode
+    ? [issueCertificate(c.env.DB, cert.participant_id, school.id, false, { code: reissuedCode, sourceId: cert.id })]
+    : [])]);
+  if (!changed[0].meta.changes || (reissuedCode && !changed[1]?.meta.changes)) {
+    return c.json({ error: 'تغيّرت حالة الشهادة. حدّثي السجل وراجعي اعتماد الحضور.' }, 409);
+  }
   return c.json({ ok: true, revokedId: cert.id, reissuedCode });
 });
 

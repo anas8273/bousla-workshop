@@ -1,4 +1,7 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { durationLabel } from '../lib/durationLabel';
+import { ACTIVITY_STAGES, firstIncomplete, getCompletedStages, hasPreviousFiles, resumeStage } from '../../shared/workshopProgress';
+import { IssuedCertificate } from '../components/IssuedCertificate';
+import React, { useLayoutEffect, useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Sparkles, Lock, CheckCircle2, UserCheck, Compass } from 'lucide-react';
@@ -47,25 +50,17 @@ function safeParse<T>(json?: string): Partial<T> | undefined {
   }
 }
 
-function getCompletedStages(bundle: ParticipantBundle) {
-  const completedStages: WorkshopStage[] = [];
-  if (bundle.participant.warmup_challenge) completedStages.push('warmup');
-  if (bundle.assessments.some((a) => a.attempt_type === 'pre')) completedStages.push('pre');
-  if (bundle.products.goal?.status === 'saved') completedStages.push('goal');
-  if (bundle.products.priority?.status === 'saved') completedStages.push('priority');
-  if (bundle.products.time?.status === 'saved') completedStages.push('time');
-  if (bundle.products.classroom?.status === 'saved') completedStages.push('classroom');
-  if (bundle.assessments.some((a) => a.attempt_type === 'post')) completedStages.push('post');
-  if (bundle.products.week_plan?.status === 'saved') completedStages.push('week_plan');
-  if (bundle.certificate) completedStages.push('certificate');
-
-  return completedStages;
+// A guest may use a browser that blocks storage. A successful join must never look like a failed one.
+function lookupSession(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
-function resumeStage(bundle: ParticipantBundle): WorkshopStage {
-  if (bundle.school.mode === 'live') return bundle.school.active_stage;
-  const completed = getCompletedStages(bundle);
-  return STAGE_ORDER.find(stage => !completed.includes(stage)) ?? 'certificate';
+function storeLocally(key: string, value: string | null) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+    return true;
+  } catch { return false; }
 }
 
 export const WorkshopPage: React.FC = () => {
@@ -81,6 +76,7 @@ export const WorkshopPage: React.FC = () => {
   const [conflict, setConflict] = useState<ParticipantBundle | null>(null);
   const [draftEpoch, setDraftEpoch] = useState(0);
   const savingRef = useRef(false);
+  const saveVersion = useRef(0);
   const [school, setSchool] = useState<SchoolConfig | null>(null);
   const [bundle, setBundle] = useState<ParticipantBundle | null>(null);
   const [stage, setStage] = useState<WorkshopStage>('warmup');
@@ -89,6 +85,7 @@ export const WorkshopPage: React.FC = () => {
 
   // Join form state
   const [displayName, setDisplayName] = useState('');
+  const [storageLimited, setStorageLimited] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
 
@@ -97,12 +94,23 @@ export const WorkshopPage: React.FC = () => {
   const [toast, setToast] = useState('');
   const [curtainDismissed, setCurtainDismissed] = useState(skipCurtainFromNav);
 
+  // A CTA can be below the fold on a phone. Do not retain its scroll position
+  // when switching from the film to the form or to a returning participant's files.
+  useLayoutEffect(() => {
+    if (!loading) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [loading, curtainDismissed, bundle?.participant.id]);
+
   const storageKey = `bousla_token_${slug.toLowerCase()}`;
 
-  const showToast = (msg: string) => {
+  const toastTimer = useRef<number | undefined>(undefined);
+  const showToast = useCallback((msg: string) => {
+    window.clearTimeout(toastTimer.current);
     setToast(msg);
-    setTimeout(() => setToast(''), 3200);
-  };
+    toastTimer.current = window.setTimeout(() => setToast(''), 4400);
+  }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  const [previousFileId, setPreviousFileId] = useState('');
+  const waitingForClose = useRef(false);
 
   // Load school & attempt resume
   useEffect(() => {
@@ -111,7 +119,9 @@ export const WorkshopPage: React.FC = () => {
     setPageError('');
     setJoinError('');
     setSchool(null);
+    setPreviousFileId('');
     setBundle(null);
+    waitingForClose.current = false;
     setStage('warmup');
 
     const linkToken = recoveryToken;
@@ -123,12 +133,12 @@ export const WorkshopPage: React.FC = () => {
         setSchool(schoolRes.school);
 
         const canonicalKey = 'bousla_token_' + schoolRes.school.slug.toLowerCase();
-        const resumeToken = linkToken || localStorage.getItem(canonicalKey) || localStorage.getItem(storageKey);
+        const resumeToken = linkToken || lookupSession(canonicalKey) || lookupSession(storageKey);
         if (resumeToken) {
           try {
             const pBundle = await api.getParticipant(resumeToken);
             if (!cancelled && pBundle.school.slug.toLowerCase() === schoolRes.school.slug.toLowerCase()) {
-              localStorage.setItem(canonicalKey, pBundle.participant.recovery_token);
+              setStorageLimited(!storeLocally(canonicalKey, pBundle.participant.recovery_token));
               setBundle(pBundle);
               setStage(resumeStage(pBundle));
               if (linkToken) {
@@ -144,8 +154,8 @@ export const WorkshopPage: React.FC = () => {
             if (cancelled) return;
             const status = (err as { status?: number }).status;
             if (!linkToken && (status === 401 || status === 404 || status === 410)) {
-              localStorage.removeItem(canonicalKey);
-              localStorage.removeItem(storageKey);
+              storeLocally(canonicalKey, null);
+              storeLocally(storageKey, null);
             } else {
               throw err;
             }
@@ -172,25 +182,38 @@ export const WorkshopPage: React.FC = () => {
     const activeSlug = bundle.school.slug;
     const token = bundle.participant.recovery_token;
     let previousStage = bundle.school.active_stage;
-    const timer = setInterval(async () => {
+    let refreshCount = 0;
+    const refresh = async () => {
       if (polling || document.hidden || savingRef.current) return;
       polling = true;
+      const version = saveVersion.current;
       try {
-        const current = stage === 'certificate' ? await api.getParticipant(token) : null;
+        // Also surface certificates issued by the trainer while a participant is on another screen.
+        const checkRecord = stage === 'certificate' || Boolean(previousFileId) || ++refreshCount % 5 === 0;
+        const current = checkRecord ? await api.getParticipant(token) : null;
         const school = current?.school ?? (await api.getSchool(activeSlug)).school;
-        if (cancelled || savingRef.current) return;
+        if (cancelled || savingRef.current || version !== saveVersion.current) return;
         setSchool(school);
-        setBundle(prev => current ?? (prev && { ...prev, school }));
+        setBundle(prev => {
+          if (!prev || prev.participant.recovery_token !== token) return prev;
+          if (current && stage === 'certificate') return current;
+          // Do not overwrite unsaved work in another station.
+          return { ...prev, school, certificate: current ? current.certificate : prev.certificate };
+        });
         if (school.mode === 'live' && school.active_stage !== previousStage) {
-          showToast('فتحت المدرّبة محطة ' + STAGE_META[school.active_stage].title);
+          showToast(school.active_stage === 'certificate'
+            ? 'فتحت المدرّبة الختام. أكملي أي خطوات متبقية.'
+            : 'فتحت المدرّبة محطة ' + STAGE_META[school.active_stage].title);
         }
         previousStage = school.active_stage;
       } catch {
         // Keep the open form available while connectivity recovers.
       } finally { polling = false; }
-    }, 6000);
+    };
+    if (stage === 'certificate' || previousFileId) void refresh();
+    const timer = setInterval(refresh, 6000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [bundle?.participant.id, stage]);
+  }, [bundle?.participant.id, stage, showToast, previousFileId]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,7 +225,7 @@ export const WorkshopPage: React.FC = () => {
     setJoinError('');
     try {
       const pBundle = await api.joinWorkshop(school.slug, { displayName: displayName.trim() });
-      localStorage.setItem('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token);
+      setStorageLimited(!storeLocally('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token));
       setBundle(pBundle);
       setStage(resumeStage(pBundle));
       soundEngine.playSuccess();
@@ -214,26 +237,52 @@ export const WorkshopPage: React.FC = () => {
   };
 
   const completedStages = bundle ? getCompletedStages(bundle) : [];
-  const completionPct = Math.round((completedStages.length / STAGE_ORDER.length) * 100);
+  const completionPct = Math.round((completedStages.length / ACTIVITY_STAGES.length) * 100);
+  const missing = bundle && firstIncomplete(bundle);
+  useEffect(() => {
+    if (stage === 'certificate' && missing) setStage(missing);
+  }, [stage, missing]);
 
   const navigateStage = useCallback(
-    (next: WorkshopStage) => {
-      if (savingRef.current) return;
-      if (bundle?.school.mode === 'live') {
-        const liveIdx = STAGE_ORDER.indexOf(bundle.school.active_stage);
+    (next: WorkshopStage, saved = bundle) => {
+      if (savingRef.current || !saved) return;
+      if (next === 'certificate') {
+        const incomplete = firstIncomplete(saved);
+        if (incomplete) {
+          next = incomplete;
+          showToast('للوصول إلى الختام، أكملي ' + STAGE_META[incomplete].title + '.');
+        }
+      }
+      if (saved.school.mode === 'live') {
+        const liveIdx = STAGE_ORDER.indexOf(saved.school.active_stage);
         const targetIdx = STAGE_ORDER.indexOf(next);
-        if (targetIdx > liveIdx) {
+        if (targetIdx > liveIdx && !(next === 'certificate' && saved.certificate)) {
           showToast('هذه المحطة ستُفتح فور انتقال المدرّبة إليها.');
           return;
         }
       }
+      waitingForClose.current = false;
+      setPreviousFileId('');
       setConflict(null);
       setSyncStatus('idle');
       setStage(next);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     },
-    [bundle?.school.mode, bundle?.school.active_stage]
+    [bundle, showToast]
   );
+
+  // Move on only if the participant saved and asked to continue. Do not discard a new local edit.
+  useEffect(() => {
+    if (!waitingForClose.current || !bundle || stage !== 'week_plan' || missing) return;
+    if (syncStatus === 'error' || syncStatus === 'local') {
+      waitingForClose.current = false;
+      return;
+    }
+    if (syncStatus !== 'saving' && (bundle.school.mode === 'open' || bundle.school.active_stage === 'certificate' || bundle.certificate)) {
+      setToast('');
+      navigateStage('certificate');
+    }
+  }, [bundle, stage, missing, syncStatus, navigateStage]);
 
   if (loading) {
     return (
@@ -272,7 +321,7 @@ export const WorkshopPage: React.FC = () => {
           subtitle={school.workshop_title.split(':')[1]?.trim() || 'أسرار إدارة الوقت والصف'}
           schoolName={school.school_name}
           schoolSlug={school.slug}
-          presenterLabel={`${school.presenter_role}: أ. ${school.presenter_name}`}
+          presenterLabel={`${school.presenter_role}: ${school.is_demo ? '' : 'أ. '}${school.presenter_name.replace(/^أ\.\s*/, '')}`}
           principalName={school.principal_name}
           durationMinutes={school.duration_minutes}
           sessionDate={school.session_date}
@@ -337,7 +386,7 @@ export const WorkshopPage: React.FC = () => {
 
               <div className="inline-flex items-center gap-2 rounded-full border border-[#0D9488]/25 bg-[#F0FDFA] px-3.5 py-1.5 text-xs font-bold text-[#0F766E]">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                <span>ورشة تفاعلية • {school.duration_minutes} دقيقة</span>
+                <span>{school.mode === 'live' ? 'ورشة مباشرة' : 'ورشة تفاعلية'} • {durationLabel(school.duration_minutes)}</span>
               </div>
 
               <h1 className="text-4xl sm:text-5xl font-bold leading-tight text-[#0F1D4A]">
@@ -351,11 +400,14 @@ export const WorkshopPage: React.FC = () => {
                 {Boolean(school.is_demo) ? 'في هذه التجربة' : 'في ورشة ' + school.school_name} تبنين خطة
                 <strong className="text-[#2553EB]"> «بوصلة حصتي» </strong>
                 عبر أربعة أنشطة تطبيقية وقياسين قبلي وبعدي.
-                {Boolean(school.is_demo) ? ' وفي الختام ترين نموذجًا لشهادة الحضور.' : ' وتصدر شهادة الحضور عند استيفاء متطلبات الورشة.'}
+                {' يُحفظ تقدّمك بعد كل خطوة.'}
               </p>
 
               {/* 1-Step Google OR Name Entry Card */}
               <form onSubmit={handleJoin} className="studio-card rounded-3xl p-6 space-y-4">
+                <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm leading-relaxed text-teal-900">
+                  سبق أن شاركتِ؟ افتحي رابط الاستكمال الشخصي أو عودي من المتصفح نفسه لاستكمال خطواتكِ. إدخال الاسم مجددًا ينشئ مشاركة جديدة.
+                </p>
                 <div className="flex items-center justify-between text-xs font-semibold text-[#526591]">
                   <span>رمز الجلسة مرتبط تلقائيًا:</span>
                   <span className="rounded-lg bg-[#EBF3FF] px-2.5 py-1 font-mono font-bold text-[#2553EB]">
@@ -367,7 +419,7 @@ export const WorkshopPage: React.FC = () => {
                   label="أو الدخول بالاسم فقط بدون حساب"
                   onCredential={async (credential) => {
                     const pBundle = await api.joinWithGoogle(school.slug, credential);
-                    localStorage.setItem('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token);
+                    setStorageLimited(!storeLocally('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token));
                     setBundle(pBundle);
                     setStage(resumeStage(pBundle));
                     soundEngine.playSuccess();
@@ -416,7 +468,6 @@ export const WorkshopPage: React.FC = () => {
                     مديرة المدرسة: <strong className="text-[#0F1D4A]">أ. {school.principal_name}</strong>
                   </span>
                 )}
-                <div className="landing-guide"><BouslaAIFloating stage="join" /></div>
               </div>
             </motion.div>
 
@@ -424,11 +475,11 @@ export const WorkshopPage: React.FC = () => {
               <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0B1636] via-[#132961] to-[#0D3D4E] border border-amber-300/25 shadow-2xl shadow-[#0B1636]/25 p-4 sm:p-6">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-amber-400/18 blur-3xl"
+                  className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-amber-200/25 blur-3xl"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-teal-400/20 blur-3xl"
+                  className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-teal-300/25 blur-3xl"
                 />
                 <div className="relative z-10">
                   <Compass3D />
@@ -437,6 +488,7 @@ export const WorkshopPage: React.FC = () => {
             </div>
           </div>
         </main>
+        <BouslaAIFloating stage="join" />
         {Boolean(school.is_demo) && <PublicPlatformFooter />}
       </div>
     );
@@ -447,6 +499,7 @@ export const WorkshopPage: React.FC = () => {
   const product = bundle.products[stage as StationKey];
   const revision = product?.revision ?? 0;
   const applySave = async (action: () => Promise<ParticipantBundle>, clearLocal = false) => {
+    saveVersion.current++;
     savingRef.current = true;
     setSyncStatus('saving');
     try {
@@ -454,6 +507,7 @@ export const WorkshopPage: React.FC = () => {
       if (clearLocal) clearDraft(draftKey);
       setBundle(saved);
       setSyncStatus('saved');
+      return saved;
     } catch (error) {
       setSyncStatus('error');
       throw error;
@@ -463,7 +517,7 @@ export const WorkshopPage: React.FC = () => {
   };
   const saveStation = async (key: StationKey, data: unknown, selfCheck?: unknown, aiFeedback?: string) => {
     try {
-      await applySave(async () => (await api.saveStation(bundle.participant.recovery_token, key, {
+      return await applySave(async () => (await api.saveStation(bundle.participant.recovery_token, key, {
         data, selfCheck, aiFeedback, status: 'saved', expectedRevision: readDraft(draftKey)?.revision ?? revision,
       })).bundle, true);
     } catch (error) {
@@ -480,7 +534,7 @@ export const WorkshopPage: React.FC = () => {
   const prevStage = currentStageIdx > 0 ? STAGE_ORDER[currentStageIdx - 1] : null;
   const nextStage = currentStageIdx < STAGE_ORDER.length - 1 ? STAGE_ORDER[currentStageIdx + 1] : null;
   const isNextLockedByLive =
-    Boolean(nextStage) &&
+    Boolean(nextStage) && !(nextStage === 'certificate' && (bundle.certificate || (missing && missing !== 'week_plan'))) &&
     bundle.school.mode === 'live' &&
     STAGE_ORDER.indexOf(nextStage!) > STAGE_ORDER.indexOf(bundle.school.active_stage);
   const isLiveLockedAhead =
@@ -492,8 +546,16 @@ export const WorkshopPage: React.FC = () => {
       <MiniCompassProgress
         currentStage={stage}
         completedStages={completedStages}
+        issued={Boolean(bundle.certificate)}
+        onPreviousFiles={hasPreviousFiles(bundle) ? () => {
+          setPreviousFileId(bundle.certificate!.id);
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        } : undefined}
         onNavigate={navigateStage}
-        onReplayCurtain={() => setCurtainDismissed(false)}
+        onReplayCurtain={() => {
+          setCurtainDismissed(false);
+          window.scrollTo({top: 0, behavior: 'instant'});
+        }}
         liveStage={bundle.school.mode === 'live' ? bundle.school.active_stage : undefined}
         syncStatus={syncStatus === 'idle' && readDraft(draftKey) ? 'local' : syncStatus}
         schoolName={`${bundle.school.school_name} • ${bundle.participant.display_name}`}
@@ -510,11 +572,12 @@ export const WorkshopPage: React.FC = () => {
             className="no-print fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-2xl bg-[#0F1D4A] px-5 py-3 text-sm font-bold text-white shadow-xl flex items-center gap-3"
           >
             <span>{toast}</span>
-            {bundle.school.mode === 'live' && bundle.school.active_stage !== stage && (
+            {bundle.school.mode === 'live' && bundle.school.active_stage !== stage &&
+              !(bundle.school.active_stage === 'certificate' && missing === stage) && (
               <button
                 type="button"
                 onClick={() => {
-                  setStage(bundle.school.active_stage);
+                  navigateStage(bundle.school.active_stage);
                   setToast('');
                 }}
                 className="rounded-lg bg-[#2553EB] px-3 py-1 text-xs font-bold text-white"
@@ -527,7 +590,32 @@ export const WorkshopPage: React.FC = () => {
       </AnimatePresence>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 sm:pt-8">
-        {isLiveLockedAhead ? (
+        {storageLimited && <div className="no-print mx-auto mb-4 max-w-3xl rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+          <label>متصفحكِ لا يحفظ الجلسة. احتفظي بهذا الرابط الخاص للعودة لشهادتكِ ولا تشاركيه مع أحد.
+            <input dir="ltr" className="luxury-input mt-2 w-full rounded-xl p-3" readOnly onFocus={e => e.target.select()}
+              value={`${window.location.origin}/s/${school.slug}#resume=${encodeURIComponent(bundle.participant.recovery_token)}`} />
+          </label>
+        </div>}
+        {hasPreviousFiles(bundle) && bundle.certificate && previousFileId === bundle.certificate.id && (
+          <section className="no-print mx-auto mb-4 max-w-4xl" aria-label="ملفات سبق إصدارها">
+            <button type="button" className="mb-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-slate-800"
+              onClick={() => setPreviousFileId('')}>إغلاق الملفات</button>
+            <IssuedCertificate school={bundle.school} certificate={bundle.certificate} filesOnly />
+          </section>
+        )}
+        {stage !== 'certificate' && !missing && (bundle.certificate || bundle.school.mode === 'open' || bundle.school.active_stage === 'certificate') && (
+          <div className="no-print mb-3 text-center">
+            <button type="button" onClick={() => navigateStage('certificate')}
+              className="min-h-11 rounded-xl bg-teal-50 px-5 py-2 font-bold text-teal-900">
+              {bundle.certificate ? 'عرض شهادتي وتنزيلها' : 'اكتملت الخطوات، انتقلي إلى الختام'}
+            </button>
+          </div>
+        )}
+        {isLiveLockedAhead && stage === 'certificate' && !missing && bundle.certificate ? (
+          <div className="mx-auto max-w-4xl">
+            <IssuedCertificate school={bundle.school} certificate={bundle.certificate}/>
+          </div>
+        ) : isLiveLockedAhead ? (
           <div className="studio-card mx-auto max-w-xl rounded-3xl p-8 text-center space-y-4">
             <Lock className="mx-auto h-10 w-10 text-[#2553EB]" />
             <h2 className="text-xl font-bold text-[#0F1D4A]">الجلسة الحية: بانتظار فتح المحطة من المدرّبة</h2>
@@ -536,7 +624,7 @@ export const WorkshopPage: React.FC = () => {
             </p>
             <button
               type="button"
-              onClick={() => setStage(bundle.school.active_stage)}
+              onClick={() => navigateStage(bundle.school.active_stage)}
               className="rounded-xl bg-[#2553EB] px-6 py-2.5 text-sm font-bold text-white"
             >
               العودة للمرحلة الحالية
@@ -561,7 +649,10 @@ export const WorkshopPage: React.FC = () => {
                   <button className="rounded-xl border p-2" onClick={() => { clearDraft(draftKey); setBundle(conflict); setConflict(null); setDraftEpoch(n => n + 1); setSyncStatus('saved'); }}>استخدام النسخة المحفوظة</button>
                   <button className="rounded-xl border p-2" onClick={() => {
                     const local = readDraft(draftKey);
-                    if (local) localStorage.setItem(draftKey, JSON.stringify({...local, revision: conflict.products[stage as StationKey]?.revision ?? 0}));
+                    if (local && !storeLocally(draftKey, JSON.stringify({...local, revision: conflict.products[stage as StationKey]?.revision ?? 0}))) {
+                      showToast('تعذّر حفظ النسخة المحلية. احتفظي بنسخة من إجابتكِ قبل المتابعة.');
+                      return;
+                    }
                     setBundle(conflict); setConflict(null); setSyncStatus('local');
                   }}>الإبقاء على مسودتي وتحريرها</button>
                 </div>
@@ -591,7 +682,7 @@ export const WorkshopPage: React.FC = () => {
                       />
                       <div>
                         <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md">
-                          الافتتاح والتهيئة • ٣ دقائق
+                          الافتتاح والتهيئة{school.duration_minutes === 45 ? ' • ٣ دقائق' : ''}
                         </span>
                         <h2 className="mt-1 text-2xl sm:text-3xl font-bold">
                           أهلًا بكِ{' '}
@@ -644,11 +735,11 @@ export const WorkshopPage: React.FC = () => {
                     <div className="mt-6 flex justify-end">
                       <button
                         type="button"
-                        disabled={!bundle.participant.warmup_challenge}
+                        disabled={!bundle.participant.warmup_challenge || isNextLockedByLive || syncStatus === 'saving'}
                         onClick={() => navigateStage('pre')}
                         className="bousla-primary min-h-[50px] gap-2 px-8 py-3 text-base"
                       >
-                        <span>الانتقال إلى القياس القبلي (٣ دقائق)</span>
+                        <span>{isNextLockedByLive ? 'بانتظار فتح القياس القبلي' : 'الانتقال إلى القياس القبلي'}</span>
                         <ArrowLeft className="h-4 w-4" />
                       </button>
                     </div>
@@ -745,17 +836,23 @@ export const WorkshopPage: React.FC = () => {
               <MyCompassExport
                 bundle={bundle}
                 onSaveWeekPlan={async (data: WeekPlanData) => {
-                  await saveStation('week_plan', data);
+                  const saved = await saveStation('week_plan', data);
+                  if (!firstIncomplete(saved) && saved.school.mode === 'live' &&
+                      saved.school.active_stage !== 'certificate' && !saved.certificate) {
+                    waitingForClose.current = true;
+                    showToast('حُفظت خطتك. بانتظار فتح المدرّبة للختام.');
+                    return;
+                  }
+                  navigateStage('certificate', saved);
                 }}
                 onSubmitFollowup={async (payload) => {
                   await applySave(async () => (await api.submitFollowup(bundle.participant.recovery_token, payload)).bundle);
                 }}
-                onGoToCertificate={() => navigateStage('certificate')}
               />
             )}
 
             {/* STAGE 9: CERTIFICATE */}
-            {stage === 'certificate' && (
+            {stage === 'certificate' && !missing && (
               <CertificateView
                 bundle={bundle}
                 onUpdateName={async (newName) => {
@@ -781,20 +878,20 @@ export const WorkshopPage: React.FC = () => {
         aria-label="التنقل بين محطات الورشة"
         className="no-print fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] right-3 left-[4.75rem] z-40 mx-auto max-w-3xl sm:inset-x-3"
       >
-        <div className="studio-card flex items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-xl shadow-[#0F1D4A]/12">
+        <div className="studio-card flex items-center justify-between gap-2 rounded-2xl px-3 py-2 max-[380px]:grid max-[380px]:grid-cols-[1fr_auto_1fr] max-[380px]:gap-1 max-[380px]:px-1.5 sm:px-4 sm:py-2.5 shadow-xl shadow-[#0F1D4A]/12">
           <button
             type="button"
             disabled={!prevStage}
             onClick={() => {
               if (prevStage) {
                 soundEngine.playTick();
-                navigateStage(prevStage);
+                navigateStage(isLiveLockedAhead ? bundle.school.active_stage : prevStage);
               }
             }}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-white px-3 sm:px-4 text-xs sm:text-sm font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB] disabled:opacity-40 disabled:pointer-events-none"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-white px-3 sm:px-4 text-xs sm:text-sm font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB] disabled:opacity-40 disabled:pointer-events-none"
           >
-            <ArrowRight className="h-4 w-4 shrink-0" />
-            <span>السابق</span>
+            <ArrowRight className="h-4 w-4 shrink-0 min-[381px]:block hidden" />
+            <span>{isLiveLockedAhead ? 'للجلسة' : 'السابق'}</span>
           </button>
 
           <div className="min-w-0 flex-1 text-center px-1">
@@ -802,24 +899,27 @@ export const WorkshopPage: React.FC = () => {
               {STAGE_META[stage].title}
             </p>
             <p className="whitespace-nowrap text-xs font-bold text-[#0F766E]">
-              <span className="hidden min-[400px]:inline">الإنجاز {completionPct}٪ ({completedStages.length}/{STAGE_ORDER.length})</span>
-              <span className="min-[400px]:hidden"><span className="sr-only">الخطوات المكتملة </span><bdi dir="ltr">{completedStages.length}/{STAGE_ORDER.length}</bdi></span>
+              <span className="hidden min-[400px]:inline">الإنجاز {completionPct}٪ ({completedStages.length}/{ACTIVITY_STAGES.length})</span>
+              <span className="min-[400px]:hidden"><span className="sr-only">الخطوات المكتملة </span><bdi dir="ltr">{completedStages.length}/{ACTIVITY_STAGES.length}</bdi></span>
             </p>
           </div>
 
           <button
             type="button"
-            disabled={!nextStage || isNextLockedByLive}
+            disabled={isNextLockedByLive || syncStatus === 'saving' || (stage !== 'certificate' && !completedStages.includes(stage))}
             onClick={() => {
               if (nextStage) {
                 soundEngine.playTick();
                 navigateStage(nextStage);
+              } else {
+                setCurtainDismissed(false);
+                window.scrollTo({top: 0, behavior: 'instant'});
               }
             }}
-            className="bousla-primary min-h-11 gap-1.5 px-3.5 text-xs sm:px-5 sm:text-sm"
+            className="bousla-primary min-h-11 gap-1.5 px-3.5 text-xs max-[380px]:px-1 sm:px-5 sm:text-sm"
           >
-            <span>{isNextLockedByLive ? 'بانتظار المدرّبة' : 'التالي'}</span>
-            {isNextLockedByLive ? <Lock className="h-3.5 w-3.5 shrink-0" /> : <ArrowLeft className="h-4 w-4 shrink-0" />}
+            <span>{!nextStage ? 'الرئيسية' : isNextLockedByLive ? 'بانتظار المدرّبة' : nextStage === 'certificate' && missing && completedStages.includes(stage) ? 'إكمال المتبقي' : 'التالي'}</span>
+            {isNextLockedByLive ? <Lock className="h-3.5 w-3.5 shrink-0 max-[380px]:hidden" /> : <ArrowLeft className="h-4 w-4 shrink-0 max-[380px]:hidden" />}
           </button>
         </div>
       </nav>

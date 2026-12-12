@@ -1,3 +1,4 @@
+import { durationLabel } from '../lib/durationLabel';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -127,7 +128,7 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2553EB]/25 bg-white/92 px-3.5 py-1.5 text-xs font-bold text-[#2553EB] shadow-sm">
               <Sparkles className="h-3.5 w-3.5 text-amber-500" />
               <span>
-                {isDemo ? 'نسخة تجريبية للمعاينة' : `ورشة تفاعلية قصيرة • ${durationMinutes} دقيقة`}
+                {isDemo ? 'نسخة تجريبية للمعاينة' : `ورشة تفاعلية قصيرة • ${durationLabel(durationMinutes)}`}
               </span>
             </span>
             {schoolSlug && (
@@ -194,7 +195,7 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-sm font-bold text-[#0F1D4A]">
             <Award className="h-4 w-4 text-amber-500 shrink-0" />
-            <span>بوصلة حصتي + شهادة QR</span>
+            <span>خطة «بوصلة حصتي»</span>
           </div>
         </div>
       </footer>

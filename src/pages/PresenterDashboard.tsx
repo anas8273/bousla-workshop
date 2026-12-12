@@ -1,3 +1,6 @@
+import { durationLabel } from '../lib/durationLabel';
+import { CertificateListDownload } from '../components/CertificateListDownload';
+import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -53,10 +56,12 @@ export const PresenterDashboard: React.FC = () => {
   const requestId = useRef(0);
   const [updatingSession, setUpdatingSession] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [viewCert, setViewCert] = useState('');
   const [csvDelimiter, setCsvDelimiter] = useState<'comma' | 'semicolon'>('comma');
   const [confirmAttendance, setConfirmAttendance] = useState(false);
   const [certificateBusy, setCertificateBusy] = useState(false);
   const [tab, setTab] = useState<TabKey>('live');
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [tab]);
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState<any>({});
@@ -433,7 +438,7 @@ export const PresenterDashboard: React.FC = () => {
   const projectorUrl = `${window.location.origin}/projector/${school.slug}`;
   const pendingAttendanceCount = roster.filter((p: any) => p.attendance_status === 'pending').length;
   const confirmedWithoutCertCount = roster.filter(
-    (p: any) => p.attendance_status === 'confirmed' && !p.certificate
+    (p: any) => p.attendance_status === 'confirmed' && p.workshop_complete && !p.has_certificate_history
   ).length;
   const confirmedCount = roster.filter((p: any) => p.attendance_status === 'confirmed').length;
 
@@ -445,6 +450,7 @@ export const PresenterDashboard: React.FC = () => {
   }).format(new Date());
   const futureDate = !isDemo && !needsDate && school.session_date > riyadhToday;
   const dateBlocked = needsDate || futureDate;
+  const closingLocked = school.mode === 'live' && school.active_stage !== 'certificate';
   const proofAllowed = !dateBlocked && confirmedCount > 0;
 
   const downloadReport = async () => {
@@ -540,7 +546,7 @@ export const PresenterDashboard: React.FC = () => {
 📌 *${school.workshop_title}*
 🏫 ${school.school_name}
 👩‍🏫 ${school.presenter_role}: أ. ${school.presenter_name}
-${school.session_date ? `📅 التاريخ: ${school.session_date}\n` : ''}⏱ المدة: ${school.duration_minutes} دقيقة
+${school.session_date ? `📅 التاريخ: ${school.session_date}\n` : ''}⏱ المدة: ${durationLabel(school.duration_minutes)}
 🔑 رمز الجلسة: *${school.join_code}*
 
 🔗 رابط الدخول المباشر من الجوال:
@@ -697,15 +703,9 @@ ${shareUrl}
               >
                 <span className="text-xs font-bold text-[#526591]">المكملات</span>
                 <p className="mt-1 text-3xl font-bold text-indigo-600">
-                  {typeof overview.completedAllCount === 'number'
-                    ? overview.completedAllCount
-                    : roster.filter(
-                        (r: any) =>
-                          r.savedStations?.filter((k: string) => k !== 'week_plan').length >= 4 &&
-                          Boolean(r.post)
-                      ).length}
+                  {overview.completedAllCount ?? roster.filter((r: any) => r.workshop_complete).length}
                 </p>
-                <span className="mt-1 block text-[11px] font-semibold text-[#526591]">أتممن المحطات والبعدي ←</span>
+                <span className="mt-1 block text-[11px] font-semibold text-[#526591]">أتممن الخطوات الثماني ←</span>
               </button>
               <button
                 type="button"
@@ -1209,7 +1209,7 @@ ${shareUrl}
                 <p className="text-xs font-bold text-[#0D9488]">{school.school_name}</p>
                 <h3 className="text-2xl font-bold text-[#0F1D4A]">تقرير قياس الأثر — {school.workshop_title}</h3>
                 {isDemo && <p className="mt-2 text-sm font-bold text-amber-800">تقرير تجريبي للتدريب</p>}
-                <p className="mt-2 text-sm text-[#526591]">{school.session_date || 'تاريخ الانعقاد غير مسجل'} • {school.duration_minutes} دقيقة • المنضمات {roster.length} • الحاضرات المعتمدات {confirmedCount}</p>
+                <p className="mt-2 text-sm text-[#526591]">{school.session_date || 'تاريخ الانعقاد غير مسجل'} • {durationLabel(school.duration_minutes)} • المنضمات {roster.length} • الحاضرات المعتمدات {confirmedCount}</p>
                 <p className="mt-1 text-xs text-[#526591]">
                   {school.presenter_role}: أ. {school.presenter_name}{school.principal_name && ` • مديرة المدرسة: أ. ${school.principal_name}`}
                 </p>
@@ -1450,7 +1450,8 @@ ${shareUrl}
               <div>
                 <h2 className="text-lg font-bold text-[#0F1D4A]">سياسة إصدار شهادات الحضور</h2>
                 <p className="text-xs text-[#526591]">
-                  {isDemo ? 'في الجلسة التجريبية يمكن طلب نموذج الشهادة بعد إنجاز محطتين أو إرسال البعدي.' : 'تؤكد المدرّبة الحضور وتثبّت تاريخ اللقاء أولًا. في الوضع الذاتي تطلب المشاركة شهادتها، وفي الوضع اليدوي تصدرها المدرّبة.'}
+                  {isDemo ? 'تتطلب الشهادة التجريبية إكمال الخطوات الثماني، ويُراعى اختيارك للإصدار التلقائي أو اليدوي.' : 'يتطلب الإصدار إكمال الخطوات الثماني واعتماد الحضور وحلول تاريخ اللقاء. تظهر الشهادة تلقائيًا للمشاركة في الوضع الذاتي، وتصدرينها هنا في الوضع اليدوي.'}
+                  {closingLocked && ' افتحي الختام للسماح بالإصدار.'}
                 </p>
               </div>
               <div className="flex rounded-2xl bg-[#EEF4FF] p-1">
@@ -1463,7 +1464,7 @@ ${shareUrl}
                     school.cert_policy === 'auto' ? 'bg-[#2553EB] text-white' : 'text-[#4B5D8A]'
                   }`}
                 >
-                  {isDemo ? 'طلب ذاتي تجريبي' : 'طلب ذاتي بعد اعتماد الحضور'}
+                  {isDemo ? 'إصدار تجريبي تلقائي' : 'إصدار تلقائي بعد اعتماد الحضور'}
                 </button>
                 <button
                   type="button"
@@ -1482,17 +1483,18 @@ ${shareUrl}
             <div className="studio-card rounded-3xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-base font-bold text-[#0F1D4A]">حالة الشهادات</h3>
+                <CertificateListDownload school={school} roster={roster} delimiter={csvDelimiter} />
                 {futureDate && <p className="text-xs font-semibold text-amber-900">يتاح الإصدار في تاريخ انعقاد الورشة بتوقيت الرياض.</p>}
                 {needsDate && <button type="button" onClick={() => setTab('settings')} className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">أضيفي تاريخ انعقاد الورشة لتفعيل الإصدار</button>}
                 {confirmedWithoutCertCount > 0 && (
                   <button
                     type="button"
-                    disabled={bulkBusy || dateBlocked || certificateBusy}
+                    disabled={bulkBusy || dateBlocked || closingLocked || certificateBusy}
                     onClick={handleBulkIssueCerts}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#2553EB] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1D44C8] disabled:opacity-60"
                   >
                     <Award className="h-4 w-4" />
-                    <span>إصدار الشهادات لجميع المعتمدات ({confirmedWithoutCertCount})</span>
+                    <span>إصدار الشهادات للمستحقات ({confirmedWithoutCertCount})</span>
                   </button>
                 )}
               </div>
@@ -1514,22 +1516,29 @@ ${shareUrl}
                       <p className="text-xs text-[#526591]">
                         {p.certificate
                           ? `سارية (إصدار ${p.certificate.version || 1}) • رمز التحقق: ${p.certificate.verify_code}`
-                          : 'لم تصدر بعد'}
+                          : p.has_certificate_history ? 'الشهادة السابقة ملغاة'
+                          : !p.workshop_complete ? 'بانتظار إكمال الورشة' : 'لم تصدر بعد'}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {p.certificate ? (
                         <>
+                          <button type="button" aria-expanded={viewCert === p.certificate.id}
+                            className="rounded-xl bg-teal-700 px-3 py-2 text-sm font-bold text-white"
+                            onClick={() => setViewCert(viewCert === p.certificate.id ? '' : p.certificate.id)}>
+                            {viewCert === p.certificate.id ? 'إغلاق الشهادة' : 'عرض وتنزيل'}
+                          </button>
                           <Link
                             to={`/verify/${p.certificate.verify_code}`}
                             target="_blank"
                             className="rounded-xl border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-[#F0FDFA]"
                           >
-                            معاينة التحقق QR
+                            فتح التحقق
                           </Link>
                           <button
                             type="button"
                             onClick={async () => {
+                              if (!window.confirm(`سيُلغى الرقم ${p.certificate.verify_code} وتصدر شهادة جديدة باسم ${p.display_name}. هل تريدين إعادة الإصدار؟`)) return;
                               setActionError('');
                               try {
                                 setCertificateBusy(true);
@@ -1558,6 +1567,7 @@ ${shareUrl}
                             setActionError('');
                             try {
                               setCertificateBusy(true);
+                              if (p.has_certificate_history && !window.confirm(`سبق إلغاء شهادة ${p.display_name}. هل تريدين اعتماد الحضور وإصدار رقم جديد؟`)) return;
                               await api.updatePresenterParticipant(slug, pin, p.id, { attendanceStatus: 'confirmed', issueCertificate: true });
                               await loadOverview(pin);
                               soundEngine.playSuccess();
@@ -1565,13 +1575,18 @@ ${shareUrl}
                               setActionError(err?.message || 'تعذر إصدار الشهادة للمشاركة.');
                             } finally { setCertificateBusy(false); }
                           }}
-                          disabled={dateBlocked || certificateBusy || bulkBusy}
-                          className="rounded-xl bg-[#2553EB] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#1D44C8]"
+                          disabled={!p.workshop_complete || closingLocked || dateBlocked || certificateBusy || bulkBusy}
+                          className="min-h-11 rounded-xl bg-[#2553EB] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#1D44C8] disabled:cursor-default disabled:bg-slate-100 disabled:text-slate-600"
                         >
-                          {p.attendance_status === 'confirmed' ? 'إصدار شهادة الحضور' : 'تأكيد الحضور وإصدار الشهادة'}
+                          {!p.workshop_complete ? 'لم تكتمل الخطوات' : closingLocked ? 'بانتظار الختام' : p.attendance_status === 'confirmed' ? 'إصدار شهادة الحضور' : 'تأكيد الحضور وإصدار الشهادة'}
                         </button>
                       )}
                     </div>
+                    {p.certificate && viewCert === p.certificate.id && (
+                      <div className="w-full">
+                        <IssuedCertificate school={school} certificate={p.certificate}/>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -1586,7 +1601,7 @@ ${shareUrl}
               <div>
                 <h2 className="text-lg font-bold text-[#0F1D4A]">إثبات تنفيذ الورشة لمدرّبة البرنامج</h2>
                 <p className="mt-1 text-xs text-[#526591]">
-                  وثيقة مستقلة عن شهادات حضور المعلمات؛ مرتبطة حصريًا بالمدة الفعلية للورشة ({school.duration_minutes} دقيقة)
+                  وثيقة مستقلة عن شهادات حضور المعلمات؛ مرتبطة حصريًا بالمدة الفعلية للورشة ({durationLabel(school.duration_minutes)})
                   وعدد الحاضرات المعتمد حضورهن حاليًا ({confirmedCount} معلمة) دون أي تضخيم أو أختام مفتعلة.
                 </p>
               </div>
@@ -1687,7 +1702,7 @@ ${shareUrl}
                     <div>
                       <span className="block text-[#526591]">المدة الفعلية</span>
                       <strong className="mt-1 block text-base text-[#0F1D4A]">
-                        {executionProof.duration_minutes} دقيقة
+                        {durationLabel(executionProof.duration_minutes)}
                       </strong>
                     </div>
                     <div>
@@ -1783,7 +1798,7 @@ ${shareUrl}
                   <p className="text-xs font-semibold text-[#526591]">
                     {school.presenter_role}: أ. {school.presenter_name}
                   </p>
-                  <p className="text-xs text-[#526591]">{isDemo && 'دعوة تجريبية • '}{school.session_date && school.session_date + ' • '}{school.duration_minutes} دقيقة</p>
+                  <p className="text-xs text-[#526591]">{isDemo && 'دعوة تجريبية • '}{school.session_date && school.session_date + ' • '}{durationLabel(school.duration_minutes)}</p>
                   {qrPosterUrl && (
                     <img
                       src={qrPosterUrl}

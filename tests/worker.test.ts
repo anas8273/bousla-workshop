@@ -4,7 +4,8 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import app from '../worker';
 import { sign } from 'hono/jwt';
 import type { Env } from '../worker/env';
-import { PRE_ASSESSMENT_QUESTIONS, POST_ASSESSMENT_QUESTIONS } from '../shared/workshopContent';
+import { hasPreviousFiles, firstIncomplete, getCompletedStages, resumeStage } from '../shared/workshopProgress';
+import { WARMUP_CHALLENGES, DEFAULT_TIME_SEGMENTS, PRIORITY_TASKS, PRE_ASSESSMENT_QUESTIONS, POST_ASSESSMENT_QUESTIONS } from '../shared/workshopContent';
 
 // Execute the same route SQL and migrations on isolated SQLite, including transactional D1.batch semantics.
 let sqlite: DatabaseSync;
@@ -62,6 +63,41 @@ async function join(slug = 'taif-21') {
 const answers = (type: 'pre' | 'post') => Object.fromEntries(
   (type === 'pre' ? PRE_ASSESSMENT_QUESTIONS : POST_ASSESSMENT_QUESTIONS).map(q => [q.id, q.correctKey])
 );
+const activities = {
+  goal: { goalStatement: 'تصنّف الطالبة أربع جمل', evidenceTask: 'بطاقة خروج فردية' },
+  priority: {
+    buckets: Object.fromEntries(PRIORITY_TASKS.map(t => [t.id, t.idealBucket])),
+    justification: 'أخصص وقت التدريب للمهارة الأساسية',
+  },
+  time: {
+    totalDuration: 45, initialSegments: DEFAULT_TIME_SEGMENTS, emergencyTriggered: true,
+    adjustedSegments: DEFAULT_TIME_SEGMENTS.map(s => ({
+      ...s, minutes: s.minutes + (s.id === 'transitions' ? 2 : s.id === 'buffer' ? -2 : 0),
+    })),
+    adjustmentReason: 'استخدمت دقيقتين من الهامش المرن',
+  },
+  classroom: {
+    selectedOptionId: 'clear-routine', spokenSentence: 'لنبدأ بتوزيع الأدوار',
+    routineStep1: 'تحديد الدور', routineStep2: 'قراءة المهمة', routineStep3: 'تقديم الإجابة',
+  },
+  week_plan: { practice: 'بطاقة خروج', scheduleAndCount: 'حصتان يوم الأحد', indicator: 'إجابة صحيحة' },
+};
+
+async function saveActivity(path: string, key: keyof typeof activities, status = 'saved') {
+  const response = await call(path + '/station/' + key, 'PUT', {
+    status, data: activities[key], selfCheck: { observable: true, individual: true },
+  });
+  expect(response.status, key).toBe(200);
+}
+
+async function complete(path: string) {
+  expect((await call(path + '/profile', 'PATCH', { warmupChallenge: WARMUP_CHALLENGES[0].id })).status).toBe(200);
+  for (const type of ['pre', 'post'] as const) {
+    expect((await call(path + '/assessment', 'POST', { attemptType: type, answers: answers(type) })).status).toBe(201);
+  }
+  for (const key of Object.keys(activities) as (keyof typeof activities)[]) await saveActivity(path, key);
+}
+
 const presenter = 'presenter/taif-21/';
 const pin = 'test-session-pin';
 
@@ -115,6 +151,170 @@ describe('Workshop API on a fresh migrated database', () => {
     expect((await call(path + '/satisfaction', 'POST', { rating: 5 })).status).toBe(410);
     expect([404,410]).toContain((await call(path)).status);
   });
+  it('gives no demo certificate for two stations, the post test alone, or a draft plan', async () => {
+    const { path } = await join('demo');
+    await saveActivity(path, 'goal');
+    await saveActivity(path, 'priority');
+    const issue = () => call(path + '/certificate','POST');
+    expect((await issue()).status).toBe(409);
+    await call(path + '/assessment', 'POST', { attemptType: 'post', answers: answers('post') });
+    expect((await issue()).status).toBe(409);
+    const start = await (await call(path)).json() as any;
+    expect(start.participant.attendance_status).toBe('pending');
+    expect(start.certificate).toBeNull();
+    await call(path + '/profile', 'PATCH', { warmupChallenge: WARMUP_CHALLENGES[0].id });
+    await call(path + '/assessment', 'POST', { attemptType: 'practice', answers: answers('pre') });
+    await saveActivity(path,'time');
+    await saveActivity(path,'classroom');
+    await saveActivity(path,'week_plan','draft');
+    expect((await (await issue()).json() as any).nextStage).toBe('pre');
+    await call(path + '/assessment', 'POST', { attemptType: 'pre', answers: answers('pre') });
+    expect((await (await issue()).json() as any).nextStage).toBe('week_plan');
+    await saveActivity(path,'week_plan');
+    const issued = await issue();
+    expect(issued.status).toBe(201);
+    const { certificate, bundle } = await issued.json() as any;
+    expect(getCompletedStages(bundle)).toHaveLength(8);
+    expect(resumeStage(bundle)).toBe('certificate');
+    expect((await (await issue()).json() as any).certificate.verify_code).toBe(certificate.verify_code);
+  });
+  it('uses all eight saved activities, redirects incomplete resumes even in a live closing, and ignores practice', async () => {
+    const { path } = await join('demo');
+    await complete(path);
+    const full = await (await call(path)).json() as any;
+    expect(firstIncomplete(full)).toBeUndefined();
+    expect(getCompletedStages(full)).toHaveLength(8);
+    for (const stage of getCompletedStages(full)) {
+      const partial = structuredClone(full);
+      if (stage === 'warmup') partial.participant.warmup_challenge = '';
+      else if (stage === 'pre' || stage === 'post') partial.assessments.find((a: any) => a.attempt_type === stage).attempt_type = 'practice';
+      else partial.products[stage].status = 'draft';
+      partial.certificate = { status: 'active' };
+      expect(resumeStage(partial)).toBe(stage);
+      partial.school.mode = 'live';
+      partial.school.active_stage = 'certificate';
+      expect(resumeStage(partial)).toBe(stage);
+    }
+  });
+  it('requires completion on single and bulk presenter issuance without approving a failed request', async () => {
+    const { id, path } = await join();
+    const single = () => call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'confirmed', issueCertificate: true }, pin);
+    expect((await single()).status).toBe(409);
+    expect((await (await call(path)).json() as any).participant.attendance_status).toBe('pending');
+    await call(presenter + 'participants/' + id,'PATCH',{ attendanceStatus: 'confirmed' },pin);
+    expect((await call(path + '/certificate','POST')).status).toBe(409);
+    expect((await (await call(presenter + 'bulk-certificates','POST',undefined,pin)).json() as any).issuedCount).toBe(0);
+    await complete(path);
+    const roster = (await (await call(presenter + 'overview','GET',undefined,pin)).json() as any).roster;
+    expect(roster[0].workshop_complete).toBe(1);
+    expect((await single()).status).toBe(200);
+    expect((await (await call(path)).json() as any).certificate.status).toBe('active');
+  });
+  it('locks new live issuance but can still retrieve an existing number after the session resets', async () => {
+    const { id, path } = await join();
+    await complete(path);
+    await call(presenter + 'participants/' + id,'PATCH',{ attendanceStatus: 'confirmed' },pin);
+    sqlite.exec("UPDATE schools SET mode='live', active_stage='week_plan' WHERE slug='taif-21'");
+    expect((await call(path + '/certificate','POST')).status).toBe(409);
+    expect((await call(presenter + 'bulk-certificates','POST',undefined,pin)).status).toBe(409);
+    expect((await call(presenter + 'participants/' + id,'PATCH',{ issueCertificate:true },pin)).status).toBe(409);
+    sqlite.exec("UPDATE schools SET active_stage='certificate' WHERE slug='taif-21'");
+    const { certificate } = await (await call(path + '/certificate','POST')).json() as any;
+    sqlite.exec("UPDATE schools SET active_stage='warmup', session_date='2999-01-01' WHERE slug='taif-21'");
+    const again = await call(path + '/certificate','POST');
+    expect(again.status).toBe(200);
+    const returned = await again.json() as any;
+    expect(returned.certificate.verify_code).toBe(certificate.verify_code);
+    expect(returned.certificate.session_snapshot.session_date).toBe('2026-12-01');
+    expect(resumeStage(returned.bundle)).toBe('certificate');
+  });
+  it('keeps a legacy school certificate downloadable without opening the closing or backdating the workshop', async () => {
+    const { path, id } = await join();
+    await call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    sqlite.exec("UPDATE schools SET session_date='', duration_minutes=45 WHERE slug='taif-21'");
+    sqlite.prepare(`INSERT INTO certificates(id, participant_id, school_id, verify_code, recipient_name)
+      VALUES('past', ?, 'school-taif-21', 'BSL-ARCHIVE', 'اسم قديم')`).run(id);
+    sqlite.exec("UPDATE schools SET mode='live', active_stage='certificate', duration_minutes=2, session_date='2999-12-13' WHERE slug='taif-21'");
+    const resumed = await (await call(path)).json() as any;
+    expect(resumeStage(resumed)).toBe('warmup');
+    expect(hasPreviousFiles(resumed)).toBe(true);
+    expect(hasPreviousFiles({ ...resumed, school: { ...resumed.school, is_demo: 1 } })).toBe(false);
+    expect(hasPreviousFiles({ ...resumed, participant: { ...resumed.participant, id: 'another' } })).toBe(false);
+    expect(hasPreviousFiles({ ...resumed, school: { ...resumed.school, id: 'another' } })).toBe(false);
+    const result = await call(path + '/certificate', 'POST');
+    expect(result.status).toBe(200);
+    expect((await result.json() as any).certificate).toMatchObject({
+      verify_code: 'BSL-ARCHIVE', session_snapshot: { session_date: '', duration_minutes: 45 },
+    });
+    const report = await (await call(presenter + 'overview', 'GET', undefined, pin)).json() as any;
+    expect(report.roster[0].certificate.session_snapshot).toMatchObject({ session_date: '', duration_minutes: 45 });
+    expect(report.completedAllCount).toBe(0);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM certificates').get()?.n).toBe(1);
+  });
+
+  it('does not change the historic session on deliberate replacement, or silently recreate a withdrawn certificate', async () => {
+    const { path, id } = await join();
+    await complete(path);
+    await call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    const original = (await (await call(path + '/certificate','POST')).json() as any).certificate;
+    sqlite.exec("UPDATE schools SET duration_minutes=2, session_date='2026-12-09' WHERE slug='taif-21'");
+    const reissue = await call(presenter + 'certificates/' + original.id + '/revoke', 'POST', { reissue: true }, pin);
+    expect(reissue.status).toBe(200);
+    const latest = (await (await call(path)).json() as any).certificate;
+    expect(latest.verify_code).toBe((await reissue.json() as any).reissuedCode);
+    expect(latest.verify_code).not.toEqual(original.verify_code);
+    expect(latest.session_snapshot).toEqual(original.session_snapshot);
+    expect((await call(presenter + 'certificates/' + original.id + '/revoke','POST',{ reissue: true },pin)).status).toBe(409);
+    await call(presenter + 'certificates/' + latest.id + '/revoke','POST',{ reason:'مراجعة' },pin);
+    const after = await (await call(path)).json() as any;
+    expect(after.certificateWithdrawn).toBe(true);
+    expect(after.certificate).toBeNull();
+    expect((await call(path + '/certificate','POST')).status).toBe(409);
+    expect((await (await call(presenter + 'bulk-certificates','POST',undefined,pin)).json() as any).issuedCount).toBe(0);
+  });
+
+  it('keeps pending, absent and future-dated records ineligible even after all activities', async () => {
+    const { path, id } = await join();
+    await complete(path);
+    expect((await call(path + '/certificate', 'POST')).status).toBe(403);
+    await call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'absent' }, pin);
+    expect((await call(path + '/certificate', 'POST')).status).toBe(403);
+    await call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    sqlite.exec("UPDATE schools SET mode='live', active_stage='certificate', session_date='2999-12-13',duration_minutes=2 WHERE slug='taif-21'");
+    expect((await call(path + '/certificate', 'POST')).status).toBe(409);
+    expect((await call(presenter + 'bulk-certificates','POST',undefined,pin)).status).toBe(409);
+    expect((await call(presenter + 'participants/' + id, 'PATCH', {issueCertificate: true},pin)).status).toBe(409);
+    expect((await (await call(path)).json() as any).certificate).toBeNull();
+  });
+
+  it('makes concurrent self-requests converge on one number and bulk skips it', async () => {
+    const { path, id } = await join();
+    await complete(path);
+    await call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    const replies = await Promise.all([0,1,2].map(async () => {
+      const res = await call(path + '/certificate','POST');
+      expect([200,201]).toContain(res.status);
+      return (await res.json() as any).certificate.verify_code;
+    }));
+    expect(new Set(replies).size).toBe(1);
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM certificates WHERE status='active'").get()?.n).toBe(1);
+    expect((await (await call(presenter + 'bulk-certificates','POST',undefined,pin)).json() as any).issuedCount).toBe(0);
+  });
+
+  it('bulk issues only completed confirmed records in this school, skipping a saved draft and another school', async () => {
+    const first = await join(), second = await join(), other = await join('demo');
+    for (const row of [first, second, other]) {
+      await complete(row.path);
+      sqlite.prepare("UPDATE participants SET attendance_status='confirmed' WHERE id = ?").run(row.id);
+    }
+    await saveActivity(second.path,'time','draft');
+    const issued = await call(presenter + 'bulk-certificates','POST',undefined,pin);
+    expect((await issued.json() as any).issuedCount).toBe(1);
+    expect((await (await call(first.path)).json() as any).certificate.status).toBe('active');
+    expect((await (await call(second.path)).json() as any).certificate).toBeNull();
+    expect((await (await call(other.path)).json() as any).certificate).toBeNull();
+  });
+
   it('requires presenter confirmation and preserves the certificate date, corrected name and revocation', async () => {
     const { id, path } = await join();
     expect((await call(path + '/certificate','POST')).status).toBe(403);
@@ -124,6 +324,7 @@ describe('Workshop API on a fresh migrated database', () => {
     expect((await call(path + '/certificate','POST')).status).toBe(409);
     expect((await call(presenter + 'execution-proof','POST',undefined,pin)).status).toBe(409);
     await call(presenter + 'settings', 'PATCH', { session_date: '2026-12-01' }, pin);
+    await complete(path);
     const issue = await call(path + '/certificate', 'POST');
     expect(issue.status).toBe(201);
     const original = (await issue.json() as any).certificate;
@@ -139,6 +340,7 @@ describe('Workshop API on a fresh migrated database', () => {
   });
   it('enforces manual issue, immutable proof and withdrawal on attendance change', async () => {
     const { id, path } = await join();
+    await complete(path);
     await call(presenter + 'settings','PATCH',{ cert_policy: 'manual' },pin);
     await call(presenter + 'participants/' + id,'PATCH',{ attendanceStatus: 'confirmed' },pin);
     expect((await call(path + '/certificate','POST')).status).toBe(403);

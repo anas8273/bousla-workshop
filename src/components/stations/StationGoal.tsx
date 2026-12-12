@@ -1,5 +1,5 @@
 import { useDraftState } from '../../lib/workshopDraft';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Target, Sparkles, CheckCircle2, ArrowLeft, RotateCw, RefreshCw } from 'lucide-react';
 import type { GoalStationData } from '../../../shared/types';
@@ -102,13 +102,16 @@ export const StationGoal: React.FC<StationGoalProps> = ({
     }
   };
 
+  const matchHeading = useRef<HTMLHeadingElement>(null);
   const hasGoal = data.goalStatement.trim().length >= 6;
   const hasEvidence = data.evidenceTask.trim().length >= 5;
   const canSave = Boolean(data.matchSelectedId) && hasGoal && hasEvidence && selfCheck.observable && selfCheck.individual;
 
   const handleSave = async () => {
     if (!data.matchSelectedId) {
-      setActionError('اختاري دليلًا للمثال وراجعي ملاحظته قبل كتابة هدفك.');
+      setActionError('أكملي تحدي المطابقة باختيار الدليل الأدق. ستبقى إجاباتكِ محفوظة في الحقول.');
+      matchHeading.current?.focus({ preventScroll: true });
+      matchHeading.current?.scrollIntoView({ block: 'center' });
       return;
     }
     if (!hasGoal) {
@@ -243,7 +246,7 @@ export const StationGoal: React.FC<StationGoalProps> = ({
 
         {/* Interactive Evidence Matcher */}
         <SpotlightCard accent="cyan" className="md:col-span-7 rounded-3xl p-6">
-          <h3 className="text-base font-bold text-[#0F1D4A]">١. تحدي المطابقة السريع: اختاري الدليل الأدق</h3>
+          <h3 ref={matchHeading} tabIndex={-1} className="text-base font-bold text-[#0F1D4A]">١. تحدي المطابقة السريع: اختاري الدليل الأدق</h3>
           <div className="mt-3 space-y-2.5">
             {MATCH_CHOICES.map((choice) => {
               const active = data.matchSelectedId === choice.id;
@@ -424,13 +427,16 @@ export const StationGoal: React.FC<StationGoalProps> = ({
         </div>
 
         {actionError && (
-          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
             {actionError}
           </p>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F8FBFF] border border-[#DCE5F2] px-4 py-3">
           <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+            <span className={data.matchSelectedId ? 'text-emerald-700' : 'text-[#526591]'}>
+              {data.matchSelectedId ? '✓' : '○'} تحدي المطابقة
+            </span>
             <span className={hasGoal ? 'text-emerald-700' : 'text-[#526591]'}>
               {hasGoal ? '✓' : '○'} هدف التعلم
             </span>

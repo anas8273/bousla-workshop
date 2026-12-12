@@ -111,6 +111,7 @@ export interface ParticipantBundle {
   assessments: AssessmentRecord[];
   products: Record<StationKey, StationProductRecord | undefined>;
   certificate: CertificateRecord | null;
+  certificateWithdrawn?: boolean;
   satisfaction: SatisfactionRecord | null;
   followup: WeeklyFollowupRecord | null;
   followupAvailableOn?: string | null;

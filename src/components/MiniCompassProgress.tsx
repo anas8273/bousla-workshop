@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { STAGE_META, STAGE_ORDER } from '../../shared/workshopContent';
+import { ACTIVITY_STAGES } from '../../shared/workshopProgress';
 import { computeCompletionProgress } from '../../shared/analytics';
 import type { WorkshopStage } from '../../shared/types';
 import { Volume2, VolumeX, Check, Map, ChevronDown, RotateCcw, AlertCircle } from 'lucide-react';
@@ -8,6 +9,8 @@ import { soundEngine } from '../lib/sound';
 interface MiniCompassProgressProps {
   currentStage: WorkshopStage;
   completedStages: WorkshopStage[];
+  issued?: boolean;
+  onPreviousFiles?: () => void;
   onNavigate?: (stage: WorkshopStage) => void;
   onReplayCurtain?: () => void;
   liveStage?: WorkshopStage;
@@ -18,6 +21,8 @@ interface MiniCompassProgressProps {
 export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
   currentStage,
   completedStages,
+  issued,
+  onPreviousFiles,
   onNavigate,
   onReplayCurtain,
   liveStage,
@@ -51,8 +56,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
     };
   }, [mapOpen]);
 
-  // Track position separately from actual completion (fixes false 100% on station 9/9!)
-  const progress = computeCompletionProgress(completedStages, currentStage, STAGE_ORDER);
+  const progress = computeCompletionProgress(completedStages, currentStage, ACTIVITY_STAGES);
   const needleAngle = STAGE_META[currentStage]?.angle || 0;
   const showNextUnfinishedHint =
     !liveStage &&
@@ -88,7 +92,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-md bg-[#EBF3FF] px-2 py-0.5 text-[11px] font-bold text-[#2553EB]">
-                الخطوة {progress.positionNumber} من {progress.totalStages}
+                {currentStage === 'certificate' ? 'اكتملت الورشة' : `الخطوة ${progress.positionNumber} من ${progress.totalStages}`}
               </span>
               <span
                 data-testid="true-completion-badge"
@@ -101,7 +105,8 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
                 {progress.completionPercent}٪ مكتمل ({progress.completedCount}/{progress.totalStages})
               </span>
               <span className="truncate text-sm font-bold text-[#0F1D4A]">
-                {STAGE_META[currentStage].title}
+                <span className="min-[380px]:hidden">{STAGE_META[currentStage].shortTitle}</span>
+                <span className="hidden min-[380px]:inline">{STAGE_META[currentStage].title}</span>
               </span>
             </div>
             {schoolName && <p className="truncate text-[11px] font-medium text-[#526591]">{schoolName}</p>}
@@ -158,15 +163,16 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
         </div>
 
         {mapOpen && (
-          <div id="journey-map" className="absolute left-3 top-[calc(100%+8px)] z-50 max-h-[70dvh] overflow-y-auto w-72 max-w-full rounded-2xl border border-[#DCE5F2] bg-white/98 p-3 shadow-2xl backdrop-blur-xl">
+          <div id="journey-map" className="absolute left-0 sm:left-3 top-[calc(100%+8px)] z-50 max-h-[70dvh] overflow-y-auto w-72 max-w-full rounded-2xl border border-[#DCE5F2] bg-white/98 p-3 shadow-2xl backdrop-blur-xl">
             <p className="px-2 pb-2 text-xs font-bold text-[#526591]">
               الإنجاز الفعلي: {progress.completionPercent}٪ مكتمل ({progress.completedCount} من {progress.totalStages})
             </p>
             <div className="space-y-1">
               {STAGE_ORDER.map((stage, idx) => {
+                if (stage === 'certificate' && !progress.isFullyComplete) return null;
                 const isCurrent = stage === currentStage;
-                const isDone = completedStages.includes(stage);
-                const canClick = Boolean(onNavigate) && (!liveStage || idx <= STAGE_ORDER.indexOf(liveStage));
+                const isDone = stage === 'certificate' ? issued : completedStages.includes(stage);
+                const canClick = Boolean(onNavigate) && (!liveStage || idx <= STAGE_ORDER.indexOf(liveStage) || (stage === 'certificate' && issued));
                 return (
                   <button
                     key={stage}
@@ -188,13 +194,20 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
                     }`}
                   >
                     <span className="flex items-center gap-2">
-                      <span className="opacity-75">{idx + 1}.</span>
+                      {stage !== 'certificate' && <span className="opacity-75">{idx + 1}.</span>}
                       <span>{STAGE_META[stage].title}</span>
                     </span>
                     {isDone && !isCurrent && <Check className="h-3.5 w-3.5" />}
                   </button>
                 );
               })}
+              {onPreviousFiles && (
+                <button type="button"
+                  className="mt-2 w-full rounded-xl border border-teal-200 bg-teal-50 px-2 py-3 text-sm font-bold text-teal-900"
+                  onClick={() => { setMapOpen(false); onPreviousFiles(); }}>
+                  تنزيل شهادة سابقة
+                </button>
+              )}
             </div>
           </div>
         )}

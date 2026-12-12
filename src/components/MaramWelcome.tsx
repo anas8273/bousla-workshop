@@ -32,15 +32,21 @@ export function MaramWelcome() {
         objectUrl = URL.createObjectURL(file);
         video.src = objectUrl;
         setStatus('ready');
-        await video.play();
+        if (!document.hidden) await video.play();
       } catch (error) {
         if (request.signal.aborted) return;
-        if (error instanceof DOMException && error.name === 'NotAllowedError') return;
+        if (error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name)) return;
         setStatus('error');
       }
     }
+    const pause = () => video.pause();
+    const onVisibility = () => { if (document.hidden) pause(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', pause);
     void playFilm();
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', pause);
       request.abort();
       video.pause();
       video.removeAttribute('src');

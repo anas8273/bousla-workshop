@@ -1,3 +1,4 @@
+import { durationLabel } from '../lib/durationLabel';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { CheckCircle2, XCircle, ShieldCheck, ArrowRight } from 'lucide-react';
@@ -33,7 +34,7 @@ export const VerifyCertificatePage: React.FC = () => {
         <h1 className="mt-4 text-2xl font-bold text-[#0F1D4A]">
           {result?.type === 'execution_proof' ? 'التحقق من إثبات تنفيذ ورشة تدريبية' : 'التحقق من شهادة حضور'}
         </h1>
-        <p className="mt-1 text-xs font-mono font-bold text-[#526591]">{code}</p>
+        <p dir="ltr" className="mt-2 select-all break-all text-base font-mono font-bold text-[#006c69]">{code?.toUpperCase()}</p>
 
         {loading && <p className="mt-8 text-sm text-[#526591]">جارٍ التحقق من السجل...</p>}
 
@@ -105,13 +106,16 @@ export const VerifyCertificatePage: React.FC = () => {
               )}
               <div className="flex justify-between gap-2">
                 <span className="text-[#526591]">مدة الورشة المخططة:</span>
-                <strong className="text-[#0F1D4A]">{result.certificate.duration_minutes} دقيقة</strong>
+                <strong className="text-[#0F1D4A]">{durationLabel(result.certificate.duration_minutes)}</strong>
               </div>
               {result.type === 'execution_proof' && typeof result.certificate.approved_attendance_count === 'number' && (
                 <div className="flex justify-between gap-2">
                   <span className="text-[#526591]">عدد الحاضرات المعتمد حضورهن:</span>
                   <strong className="text-[#0D9488]">{result.certificate.approved_attendance_count} معلمة</strong>
                 </div>
+              )}
+              {!result.certificate.session_date && !result.certificate.is_demo && result.type === 'attendance' && (
+                <p className="text-sm text-[#526591]">تاريخ اللقاء غير مسجّل في الإصدار الأصلي.</p>
               )}
               {result.certificate.session_date && (
                 <div className="flex justify-between gap-2">
