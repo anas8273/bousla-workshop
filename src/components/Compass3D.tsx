@@ -1,3 +1,4 @@
+import { motionPaused } from '../lib/motionPreference';
 import React, { useEffect, useRef, useState } from 'react';
 import { Target, Layers, Clock, MessageSquare } from 'lucide-react';
 import { soundEngine } from '../lib/sound';
@@ -65,7 +66,7 @@ export const Compass3D: React.FC<Compass3DProps> = ({ activeStation = null, onSe
 
     const prefersReduced =
       typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
+    if (prefersReduced || motionPaused()) {
       setWebglFailed(true);
       return;
     }

@@ -1,3 +1,4 @@
+import { validDate, certificateDateError } from '../shared/certificates';
 import { Hono } from 'hono';
 import { sign, verify, verifyWithJwks } from 'hono/jwt';
 import { bodyLimit } from 'hono/body-limit';
@@ -59,19 +60,6 @@ app.use('/api/*', async (c, next) => {
   }
   await next();
 });
-
-function validDate(value: string) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) &&
-    new Date(value).toISOString().slice(0, 10) === value;
-}
-
-function certificateDateError(school: SchoolConfig) {
-  if (school.is_demo) return '';
-  if (!validDate(school.session_date)) return 'يرجى أن تثبّت مقدمة الورشة تاريخ اللقاء الفعلي في الإعدادات قبل إصدار الوثيقة.';
-  const todayInRiyadh = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
-  return school.session_date > todayInRiyadh ? 'يبدأ إصدار الوثائق في تاريخ انعقاد اللقاء بتوقيت الرياض.' : '';
-}
-
 
 function randomToken(bytes = 16): string {
   const arr = new Uint8Array(bytes);
@@ -586,7 +574,8 @@ app.use('/api/participant/:token/*', async (c, next) => {
     }
     if (action[0] === 'station') stage = action[1] as StationKey;
     if (action[0] === 'followup') stage = 'week_plan';
-    if (action[0] === 'satisfaction' || action[0] === 'certificate') stage = 'certificate';
+    // The certificate route checks the stage after looking up an already issued copy.
+    if (action[0] === 'satisfaction') stage = 'certificate';
     if (stage && STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf(school.active_stage)) {
       return c.json({ error: 'لم تفتح مقدمة الورشة هذه المرحلة بعد.' }, 409);
     }
@@ -878,6 +867,10 @@ app.post('/api/participant/:token/certificate', async (c) => {
     return c.json({ certificate: bundle.certificate, bundle });
   }
 
+  if (bundle.school.mode === 'live' && bundle.school.active_stage !== 'certificate') {
+    return c.json({ error: 'لم تفتح مقدمة الورشة هذه المرحلة بعد.' }, 409);
+  }
+
   // Never issue a certificate if attendance was explicitly marked absent by presenter
   if (bundle.participant.attendance_status === 'absent') {
     return c.json(
@@ -1159,7 +1152,7 @@ app.get('/api/presenter/:slug/overview', async (c) => {
       pre,
       post,
       savedStations,
-      certificate: activeCert,
+      certificate: activeCert ? withSnapshot(activeCert) : null,
       satisfaction: sat,
       followup,
     };

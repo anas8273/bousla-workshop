@@ -1,151 +1,1387 @@
-.maram-intro-layout {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
-  gap: clamp(1rem, 4vw, 4rem);
-  width: min(100%, 78rem);
-  margin: auto;
-  padding: .75rem clamp(1rem, 3vw, 2rem);
+@font-face {
+  font-family: TajawalEntry;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/media/bousla/Medium.woff2') format('woff2');
 }
-
-.maram-stage {
-  isolation: isolate;
-  position: relative;
-  width: 100%;
-  height: clamp(25rem, 65svh, 45rem);
+@font-face {
+  font-family: TajawalEntry;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/media/bousla/Bold.woff2') format('woff2');
+}
+@font-face {
+  font-family: TajawalEntry;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/media/bousla/ExtraBold.woff2') format('woff2');
+}
+.compass-entry {
+  --art: url('/media/bousla/atlas.webp');
+  --teal: #007d7e;
+  --green: #078985;
+  --navy: #0f2e53;
+  --muted: #4b647e;
+  --blue: #155dbe;
+  --border: #d3e5ee;
+  --ice: #f3f9fc;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  margin: 0;
+  color: var(--navy);
+  font:
+    500 1.0625rem/1.55 TajawalEntry,
+    Tahoma,
+    Arial,
+    sans-serif;
+  text-rendering: optimizeLegibility;
+  background: white;
+  min-width: 300px;
+}
+.compass-entry h1,
+.compass-entry h2,
+.compass-entry h3,
+.compass-entry h4,
+.compass-entry p,
+.compass-entry figure {
   margin: 0;
 }
-
-.maram-portrait {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(#000 0 79%, transparent 100%);
+.compass-entry button,
+.compass-entry input,
+.compass-entry textarea,
+.compass-entry select,
+.compass-entry a {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
-.maram-portrait.is-full { mask-image: none; }
-.maram-portrait img {
-  position: absolute;
-  inset-block-start: 0;
-  left: 50%;
-  width: auto;
-  max-width: none;
-  height: 225%;
-  transform: translateX(-50%);
-}
-.maram-portrait.is-full img { height: 95%; max-width: 100%; object-fit: contain; }
-
-.maram-framing,
-.maram-listen,
-.maram-player-bar button,
-.maram-player-message button {
+.compass-entry button,
+.compass-entry a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .5rem;
+  gap: 9px;
+  vertical-align: middle;
   min-height: 44px;
-  font-weight: 600;
+  padding: 0;
+  background: none;
+  border: none;
   cursor: pointer;
+  text-decoration: none;
+  font-weight: 700;
+  transition:
+    transform 0.28s var(--ease),
+    background 0.2s,
+    color 0.2s,
+    box-shadow 0.28s,
+    border-color 0.2s;
 }
-.maram-framing {
-  position: absolute;
-  inset-block-start: .5rem;
-  inset-inline-start: 0;
-  padding: .4rem .75rem;
-  border-radius: 2rem;
-  border: 1px solid #b7cbd6;
-  background: rgb(255 255 255 / .96);
-  color: #244961;
-  font-size: .75rem;
+.compass-entry button:active:not(:disabled),
+.compass-entry a:active {
+  transform: scale(0.97);
 }
-.maram-signature {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 5%;
-  padding: .7rem .9rem;
-  display: grid;
-  gap: .4rem;
-  justify-items: start;
-  border-inline-start: 3px solid #ac7627;
-  border-radius: .8rem;
-  background: #f9fcff;
-  color: #102848;
-  box-shadow: 0 8px 28px rgb(17 45 72 / .14);
+.compass-entry button:disabled {
+  cursor: not-allowed;
+  color: #536c80;
+  box-shadow: none;
+  background: #e1eaf0;
+  border-color: #d9e5ed;
 }
-.maram-signature > div { display: flex; align-items: baseline; gap: .5rem; }
-.maram-name { font-weight: 700; font-size: 1.18rem; }
-.maram-role { font-size: .8rem; color: #41566c; }
-.maram-listen {
-  border-radius: 1.5rem;
-  padding: .45rem 1rem;
-  background: #143950;
-  color: white;
-  font-size: .875rem;
+.compass-entry button > * {
+  pointer-events: none;
 }
-.maram-listen:hover { background: #155668; }
-.maram-framing:hover { border-color: #34637b; }
-.maram-player {
-  height: 100%;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid #314c5b;
-  border-radius: 1.2rem;
-  background: #0e2432;
-  box-shadow: 0 12px 36px rgb(20 48 66 / .18);
+.compass-entry button:focus-visible,
+.compass-entry a:focus-visible,
+.compass-entry input:focus-visible,
+.compass-entry select:focus-visible,
+.compass-entry textarea:focus-visible {
+  outline: 3px solid #ec9323;
+  outline-offset: 3px;
 }
-.maram-player-bar {
-  min-height: 44px;
-  padding-inline: 1rem .35rem;
-  display: flex; align-items: center; justify-content: space-between;
-  color: white;
+.compass-entry h1:focus,
+.compass-entry h2:focus,
+.compass-entry main:focus {
+  outline: 0;
 }
-.maram-player-bar button { min-width: 44px; border-radius: .75rem; }
-.maram-player-bar button:hover { background: #234455; }
-.maram-player-screen { position: relative; flex: 1; min-height: 0; }
-.maram-player video { display: block; width: 100%; height: 100%; object-fit: contain; }
-.maram-player video::cue { color: white; background: rgb(12 31 44 / .88); }
-.maram-player-message {
+.compass-entry svg,
+.compass-entry img,
+.compass-entry video {
+  display: block;
+}
+.compass-entry img {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.compass-entry svg.icon {
+  width: 1.28em;
+  height: 1.28em;
+  flex: none;
+}
+.compass-entry svg.logo {
+  width: 48px;
+  height: 48px;
+  flex: none;
+}
+.compass-entry .wide {
+  width: min(88%, 1360px);
+  margin-inline: auto;
+}
+.compass-entry .landing {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  background: linear-gradient(112deg, #dff6fa 0%, #f2f9ff 43%, #fbfeff 80%);
+}
+.compass-entry .wash,
+.compass-entry .wash:before,
+.compass-entry .wash:after {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  background: rgb(11 31 45 / .86);
+  pointer-events: none;
+  z-index: -1;
+}
+.compass-entry .wash {
+  background:
+    radial-gradient(ellipse 43% 74% at 17% 60%, #98ded9aa, transparent 98%),
+    radial-gradient(ellipse 37% 70% at 41% 80%, #bdd7ffb3, transparent 100%),
+    linear-gradient(0deg, #fff, transparent 16%);
+  mask-image: linear-gradient(black 89%, transparent);
+}
+.compass-entry .landing:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 62px;
+  background: linear-gradient(transparent, white);
+  pointer-events: none;
+  z-index: 1;
+}
+.compass-entry .wash:before {
+  content: '';
+  width: 70%;
+  opacity: 0.65;
+  background: repeating-linear-gradient(112deg, transparent 0%, #fff7 8%, #fff1 14%, transparent 26%);
+  transform: skew(-14deg);
+  filter: blur(17px);
+  animation: entry-light 19s ease-in-out infinite alternate;
+}
+.compass-entry .wash:after {
+  content: '';
+  width: 68%;
+  background-image: radial-gradient(#42899a30 0.85px, transparent 1.1px);
+  background-size: 16px 16px;
+  mask-image: radial-gradient(ellipse at 18% 50%, #000, transparent 71%);
+}
+.compass-entry .mast,
+.compass-entry .mast .brand,
+.compass-entry .nav,
+.compass-entry .leftNav,
+.compass-entry .tools,
+.compass-entry .heroActs,
+.compass-entry .credits,
+.compass-entry .eyebrow,
+.compass-entry .rail,
+.compass-entry .siteFoot,
+.compass-entry .brand {
+  display: flex;
+  align-items: center;
+}
+.compass-entry .mast {
+  min-height: 88px;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #3366861c;
+  position: relative;
+  z-index: 4;
+}
+.compass-entry .brand {
+  gap: 10px;
+  font-weight: 800;
+  font-size: 1.24rem;
+  line-height: 1.34;
+}
+.compass-entry .nav {
+  gap: 32px;
+  font-size: 1.01rem;
+}
+.compass-entry .leftNav {
+  gap: 22px;
+}
+.compass-entry .tools {
+  direction: ltr;
+  gap: 8px;
+}
+.compass-entry .ib {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffffba;
+  border: 1px solid #ccdee8;
+  color: var(--navy);
+  flex: none;
+}
+.compass-entry .ib svg {
+  width: 20px;
+  height: 20px;
+}
+.compass-entry .coachBtn,
+.compass-entry .second {
+  border: 1px solid #aacbd8;
+  background: #ffffffba;
+  color: #0c495f;
+  padding: 8px 19px;
+  border-radius: 14px;
+  font-size: 1rem;
+  font-weight: 700;
+  min-height: 46px;
+}
+.compass-entry .btn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(112deg, #007e82, #006f83);
   color: white;
-  text-align: center;
+  font-size: 1.1rem;
+  padding: 12px 27px;
+  min-height: 52px;
+  box-shadow: 0 7px 18px #00657f21;
+  border-radius: 15px;
+  line-height: 1.4;
+  gap: 10px;
 }
-.maram-player-message button { padding-inline: 1rem; border: 1px solid #a5ced5; border-radius: .65rem; }
+.compass-entry .prime {
+  min-height: 62px;
+  padding: 12px 32px;
+  font-size: 1.37rem;
+  border-radius: 18px;
+  background: linear-gradient(105deg, #047c8a, #145ab5);
+  box-shadow:
+    0 12px 23px -7px #0463926b,
+    inset 0 1px 1px #fff5;
+}
+.compass-entry .prime:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, #fff3 52%, transparent 66%);
+  animation: entry-shine 7s ease infinite;
+}
+.compass-entry .link {
+  color: var(--teal);
+  font-size: 1.04rem;
+}
+.compass-entry .hero {
+  display: grid;
+  grid-template-columns: 52% 48%;
+  min-height: clamp(504px, 62svh, 680px);
+  align-items: center;
+}
+.compass-entry .copy {
+  position: relative;
+  z-index: 2;
+  padding: clamp(36px, 5.2vh, 68px) 0 clamp(44px, 6.5vh, 84px);
+  min-width: 0;
+}
+.compass-entry .copy > * {
+  animation: entry-reveal 0.73s var(--ease) both;
+}
+.compass-entry .copy > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+.compass-entry .copy > :nth-child(3) {
+  animation-delay: 0.11s;
+}
+.compass-entry .copy > :nth-child(4) {
+  animation-delay: 0.15s;
+}
+.compass-entry .copy > :nth-child(5) {
+  animation-delay: 0.19s;
+}
+.compass-entry .copy > :nth-child(6) {
+  animation-delay: 0.23s;
+}
+.compass-entry .eyebrow {
+  gap: 9px;
+  color: #056d76;
+  font-size: 1.11rem;
+  line-height: 1.5;
+  font-weight: 700;
+}
+.compass-entry .eyebrow > i {
+  width: 32px;
+  height: 3px;
+  background: #e8a236;
+  display: inline-block;
+  border-radius: 2px;
+  margin-left: 3px;
+}
+.compass-entry .eyebrow > span {
+  height: 15px;
+  width: 1px;
+  background: #a6c6d0;
+  margin-inline: 6px;
+}
+.compass-entry .eyebrow .icon {
+  font-size: 0.91rem;
+}
+.compass-entry .copy h1 {
+  font-size: clamp(3rem, 5.58vw, 5.85rem);
+  line-height: 1.23;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  margin: 1.08rem -0.05em 0;
+  text-wrap: balance;
+}
+.compass-entry .copy h1 b {
+  color: #008889;
+  font-weight: 800;
+}
+.compass-entry .sub {
+  font-size: clamp(1.65rem, 2.45vw, 2.65rem);
+  font-weight: 700;
+  color: #245c91;
+  margin-top: 0.12em;
+  line-height: 1.34;
+}
+.compass-entry .hook {
+  color: #354f67;
+  margin-top: 1.12rem;
+  font-size: clamp(1.19rem, 1.67vw, 1.65rem);
+  max-width: 23em;
+  line-height: 1.63;
+  text-wrap: pretty;
+}
+.compass-entry .heroActs {
+  gap: clamp(20px, 2vw, 36px);
+  margin-top: 1.75rem;
+  flex-wrap: wrap;
+}
+.compass-entry .watch {
+  gap: 10px;
+  font-size: 1.16rem;
+}
+.compass-entry .watch .icon {
+  color: #155d9b;
+  width: 45px;
+  height: 45px;
+  padding: 10px;
+  border-radius: 50%;
+  box-shadow: 0 3px 17px #28578810;
+  background: #fff;
+  border: 1px solid #bbd4e4;
+}
+.compass-entry .watch bdi {
+  font-size: 0.95rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.compass-entry .credits {
+  margin-top: clamp(25px, 4vh, 48px);
+  gap: clamp(20px, 2vw, 36px);
+}
+.compass-entry .credits > div + div {
+  border-inline-start: 1px solid #bcd6e0;
+  padding-inline-start: clamp(20px, 2vw, 36px);
+}
+.compass-entry .credits span,
+.compass-entry .credits strong {
+  display: block;
+  line-height: 1.56;
+}
+.compass-entry .credits span {
+  color: #526980;
+  font-size: 0.97rem;
+}
+.compass-entry .credits strong {
+  font-weight: 700;
+  font-size: 1.12rem;
+}
+.compass-entry .visual {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  direction: ltr;
+}
+.compass-entry .arrangement {
+  height: 100%;
+  width: 100%;
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+.compass-entry .rings {
+  position: absolute;
+  width: min(100%, 62svh, 630px);
+  aspect-ratio: 1;
+  top: 50%;
+  left: 49%;
+  transform: translate(-50%, -49%);
+  filter: drop-shadow(0 18px 23px #23529122);
+}
+.compass-entry .dial {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.compass-entry .blade,
+.compass-entry .orbit,
+.compass-entry .ticks {
+  transform-origin: 300px 300px;
+}
+.compass-entry .blade {
+  transform: rotate(46deg);
+  animation: entry-needle 8s ease-in-out infinite;
+}
+.compass-entry .orbit {
+  animation: entry-orbit 120s linear infinite;
+}
+.compass-entry .ticks {
+  animation: entry-orbit 160s linear infinite reverse;
+}
+.compass-entry .person {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 80%, #000c 88%, transparent 99%);
+  pointer-events: none;
+  animation: entry-reveal 0.95s var(--ease) both;
+}
+.compass-entry .person img {
+  position: absolute;
+  left: 49%;
+  top: 3%;
+  height: 171%;
+  width: auto;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 12px 17px #052c4b26);
+}
+.compass-entry .callout {
+  position: absolute;
+  z-index: 3;
+  bottom: 15%;
+  left: 1.2%;
+  border-radius: 21px;
+  text-align: right;
+  direction: rtl;
+  line-height: 1.55;
+  box-shadow:
+    0 16px 35px -12px #154d7061,
+    inset 0 0 0 1px #fffc;
+  backdrop-filter: blur(16px);
+  background: #fffffff0;
+  padding: 15px 19px;
+  gap: 14px;
+  color: #42586e;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.compass-entry .callout b {
+  display: block;
+  color: var(--navy);
+  font-size: 1.22rem;
+}
+.compass-entry .wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 49px;
+  height: 49px;
+  border-radius: 50%;
+  background: #e0f8f5;
+  color: #008388;
+}
+.compass-entry .wave i {
+  width: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  animation: entry-waveform 2s ease-in-out infinite;
+}
+.compass-entry .breeze {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.compass-entry .breeze i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  background: #fff;
+  clip-path: polygon(50% 0, 61% 40%, 100% 50%, 61% 60%, 50% 100%, 39% 60%, 0 50%, 39% 40%);
+  height: 16px;
+  width: 16px;
+  animation: entry-float 7s ease-in-out infinite var(--delay);
+}
+.compass-entry .breeze i:nth-child(3n) {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  clip-path: none;
+}
+.compass-entry .breeze i:nth-child(4n) {
+  background: #f4ae41;
+}
+.compass-entry .stations {
+  padding: clamp(25px, 3.4vh, 54px) 0 35px;
+}
+.compass-entry .rail,
+.compass-entry .siteFoot {
+  justify-content: space-between;
+  gap: 15px;
+}
+.compass-entry .rail h2 {
+  font-size: clamp(1.58rem, 2.1vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.32;
+}
+.compass-entry .rail h2 span {
+  color: var(--teal);
+}
+.compass-entry .cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(13px, 1.6vw, 27px);
+  margin-top: 18px;
+}
+.compass-entry .station {
+  display: block;
+  background: white;
+  border-radius: 23px;
+  box-shadow:
+    0 8px 27px #123e6710,
+    0 0 0 1px #e3eef1;
+  overflow: hidden;
+  text-align: start;
+  position: relative;
+  isolation: isolate;
+}
+.compass-entry .art {
+  background-size: 201% 201%;
+  background-image: var(--art);
+  width: 100%;
+  aspect-ratio: 1.5/1;
+  overflow: hidden;
+  background-repeat: no-repeat;
+}
+.compass-entry .art0 {
+  background-position: 0 0;
+}
+.compass-entry .art1 {
+  background-position: 100% 0;
+}
+.compass-entry .art2 {
+  background-position: 0 100%;
+}
+.compass-entry .art3 {
+  background-position: 100% 100%;
+}
+.compass-entry .station .art {
+  transition: transform 0.6s var(--ease);
+  position: relative;
+  z-index: -1;
+}
+.compass-entry .stationCaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 17px 18px;
+  gap: 6px;
+  background: white;
+  font-weight: 800;
+}
+.compass-entry .stationCaption strong {
+  font-size: 1.15rem;
+}
+.compass-entry .stationCaption small {
+  font-size: 0.91rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.compass-entry .siteFoot {
+  color: var(--muted);
+  font-size: 0.96rem;
+  border-top: 1px solid var(--border);
+  padding: 13px 0 20px;
+}
+@media (hover: hover) {
+  .compass-entry .station:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 14px 31px #123e671f;
+  }
+  .compass-entry .station:hover .art {
+    transform: scale(1.053);
+  }
+  .compass-entry .watch:hover,
+  .compass-entry .navLink:hover,
+  .compass-entry .link:hover {
+    color: #1067c3;
+  }
+  .compass-entry .ib:hover,
+  .compass-entry .coachBtn:hover,
+  .compass-entry .second:hover {
+    border-color: #61a0ab;
+    background: #f9feff;
+  }
+  .compass-entry .btn:hover:not(:disabled),
+  .compass-entry .callout:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 11px 20px #15568930;
+    filter: saturate(1.13);
+  }
+}
+@keyframes entry-reveal {
+  from {
+    transform: translateY(13px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes entry-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes entry-waveform {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes entry-float {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(15px) scale(0.5);
+  }
+  47% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.1);
+  }
+}
+@keyframes entry-light {
+  from {
+    translate: -12% 0;
+  }
+  to {
+    translate: 18% 0;
+  }
+}
+@keyframes entry-shine {
+  0%,
+  74% {
+    transform: translateX(110%);
+  }
+  95%,
+  100% {
+    transform: translateX(-110%);
+  }
+}
+@keyframes entry-needle {
+  0%,
+  100% {
+    transform: rotate(46deg);
+  }
+  46% {
+    transform: rotate(65deg);
+  }
+  58% {
+    transform: rotate(59deg);
+  }
+  70% {
+    transform: rotate(62deg);
+  }
+}
+@keyframes entry-entrance {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.compass-entry.still *,
+.compass-entry.still :before,
+.compass-entry.still :after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 1160px) {
+  .compass-entry .wide {
+    width: 91%;
+  }
+  .compass-entry .nav {
+    gap: 17px;
+  }
+  .compass-entry .hero {
+    grid-template-columns: 54% 46%;
+  }
+  .compass-entry .leftNav {
+    gap: 12px;
+  }
+  .compass-entry .brand {
+    font-size: 1.08rem;
+  }
+  .compass-entry .copy h1 {
+    font-size: 5.87vw;
+  }
+  .compass-entry .callout {
+    padding: 10px 14px;
+    font-size: 0.89rem;
+    left: -3%;
+  }
+  .compass-entry .heroActs {
+    gap: 18px;
+  }
+  .compass-entry .stationCaption {
+    padding: 13px;
+  }
+  .compass-entry .prime {
+    min-height: 55px;
+    padding-inline: 24px;
+  }
+  .compass-entry .navLink {
+    font-size: 0.94rem;
+  }
+}
+@media (max-width: 970px) {
+  .compass-entry .nav {
+    display: none;
+  }
+  .compass-entry .hero {
+    min-height: 450px;
+  }
+  .compass-entry .copy {
+    padding: 34px 0 45px;
+  }
+  .compass-entry .copy h1 {
+    font-size: 5.8vw;
+  }
+  .compass-entry .sub {
+    font-size: 1.58rem;
+  }
+  .compass-entry .hook {
+    font-size: 1.19rem;
+  }
+  .compass-entry .person img {
+    height: 156%;
+    top: 10%;
+  }
+  .compass-entry .callout {
+    left: 1%;
+    bottom: 10%;
+  }
+  .compass-entry .prime {
+    font-size: 1.125rem;
+    padding: 10px 20px;
+  }
+  .compass-entry .credits {
+    gap: 15px;
+  }
+  .compass-entry .credits > div + div {
+    padding-inline-start: 15px;
+  }
+  .compass-entry .credits strong {
+    font-size: 1rem;
+  }
+  .compass-entry .watch {
+    font-size: 1.05rem;
+    gap: 6px;
+  }
+  .compass-entry .watch bdi {
+    display: none;
+  }
+  .compass-entry .mast {
+    min-height: 76px;
+  }
+  .compass-entry .stationCaption strong {
+    font-size: 1rem;
+  }
+  .compass-entry .wave {
+    height: 37px;
+    width: 37px;
+    gap: 2px;
+  }
+}
+@media (max-width: 750px) {
+  .compass-entry .wide {
+    width: 91%;
+  }
+  .compass-entry .mast {
+    gap: 7px;
+    min-height: 70px;
+  }
+  .compass-entry .mast .brand {
+    font-size: 0.96rem;
+    gap: 5px;
+    max-width: 225px;
+  }
+  .compass-entry .brand svg.logo {
+    width: 37px;
+    height: 37px;
+  }
+  .compass-entry .mast .leftNav {
+    gap: 6px;
+  }
+  .compass-entry .mast .tools {
+    gap: 4px;
+  }
+  .compass-entry .mast .ib {
+    width: 41px;
+    height: 41px;
+    min-height: 41px;
+  }
+  .compass-entry .mast .coachBtn {
+    white-space: nowrap;
+    padding: 6px 11px;
+    font-size: 0.93rem;
+    gap: 6px;
+    min-height: 41px;
+  }
+  .compass-entry .landing {
+    background: linear-gradient(165deg, #edf9fd 0, #e0f6f9 27%, #fff 67%);
+  }
+  .compass-entry .wash {
+    height: 60%;
+    background:
+      radial-gradient(ellipse at 30% 35%, #b0e4dfbd, transparent 70%),
+      radial-gradient(ellipse at 72% 44%, #b7d3ffcc, transparent 60%);
+  }
+  .compass-entry .wash:after {
+    width: 100%;
+  }
+  .compass-entry .landing:after {
+    display: none;
+  }
+  .compass-entry .hero {
+    display: flex;
+    flex-flow: column;
+    min-height: auto;
+  }
+  .compass-entry .visual {
+    order: -1;
+    height: clamp(224px, min(68vw, 35svh), 344px);
+    width: 100%;
+    margin-inline: auto;
+    max-width: 460px;
+  }
+  .compass-entry .person img {
+    height: 181%;
+    top: 3.5%;
+  }
+  .compass-entry .rings {
+    height: 100%;
+    width: auto;
+    left: 50%;
+  }
+  .compass-entry .person img {
+    left: 50%;
+  }
+  .compass-entry .callout {
+    font-size: 0.83rem;
+    line-height: 1.42;
+    left: 1%;
+    padding: 9px 12px;
+    bottom: 11%;
+    border-radius: 15px;
+    gap: 8px;
+  }
+  .compass-entry .callout b {
+    font-size: 1rem;
+  }
+  .compass-entry .wave {
+    background: transparent;
+    width: 25px;
+    height: 29px;
+  }
+  .compass-entry .wave i {
+    width: 2px;
+  }
+  .compass-entry .copy {
+    width: 100%;
+    text-align: center;
+    padding: 5px 0 17px;
+  }
+  .compass-entry .eyebrow,
+  .compass-entry .heroActs,
+  .compass-entry .credits {
+    justify-content: center;
+  }
+  .compass-entry .eyebrow {
+    font-size: 1rem;
+    gap: 6px;
+  }
+  .compass-entry .eyebrow i {
+    display: none;
+  }
+  .compass-entry .copy h1 {
+    font-size: clamp(2.25rem, 10.2vw, 3.7rem);
+    margin: 0.55rem 0 0;
+    line-height: 1.29;
+  }
+  .compass-entry .sub {
+    font-size: clamp(1.31rem, 5.4vw, 1.74rem);
+    margin-top: 2px;
+  }
+  .compass-entry .hook {
+    margin: 0.76rem auto 0;
+    font-size: 1.125rem;
+    max-width: 22rem;
+    text-wrap: balance;
+    line-height: 1.58;
+  }
+  .compass-entry .heroActs {
+    margin-top: 18px;
+    gap: 17px;
+  }
+  .compass-entry .watch .icon {
+    width: 39px;
+    height: 39px;
+    padding: 9px;
+  }
+  .compass-entry .watch {
+    font-size: 1rem;
+  }
+  .compass-entry .prime {
+    font-size: 1.15rem;
+    padding: 10px 19px;
+    min-height: 52px;
+    gap: 7px;
+  }
+  .compass-entry .credits {
+    margin-top: 22px;
+    gap: 19px;
+  }
+  .compass-entry .credits > div + div {
+    padding-inline-start: 19px;
+  }
+  .compass-entry .credits span {
+    font-size: 0.9rem;
+  }
+  .compass-entry .credits strong {
+    font-size: 1rem;
+  }
+  .compass-entry .stations {
+    padding-top: 20px;
+  }
+  .compass-entry .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .compass-entry .station {
+    border-radius: 17px;
+  }
+  .compass-entry .stationCaption {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+  }
+  .compass-entry .rail {
+    gap: 8px;
+  }
+  .compass-entry .rail h2 {
+    font-size: 1.32rem;
+  }
+  .compass-entry .rail .link {
+    font-size: 0.94rem;
+    gap: 4px;
+  }
+  .compass-entry .rail .link .icon {
+    display: none;
+  }
+  .compass-entry .siteFoot {
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+  .compass-entry .siteFoot button {
+    white-space: nowrap;
+    font-size: 0.95rem;
+  }
+  .compass-entry .siteFoot svg {
+    display: none;
+  }
+}
+@media (max-width: 430px) {
+  .compass-entry .mast .brand {
+    max-width: 163px;
+    font-size: 0.91rem;
+  }
+  .compass-entry .mast .coachBtn .icon {
+    display: none;
+  }
+  .compass-entry .mast .coachBtn {
+    font-size: 0.9rem;
+    padding-inline: 10px;
+  }
+  .compass-entry .heroActs {
+    gap: 12px;
+  }
+  .compass-entry .credits {
+    gap: 12px;
+  }
+  .compass-entry .credits > div + div {
+    padding-inline-start: 12px;
+  }
+  .compass-entry .credits strong {
+    font-size: 0.95rem;
+  }
+  .compass-entry .rail h2 {
+    font-size: 1.2rem;
+  }
+}
+@media (max-width: 363px) {
+  .compass-entry .wide {
+    width: 93%;
+  }
+  .compass-entry .mast .brand {
+    max-width: 149px;
+    font-size: 0.846rem;
+  }
+  .compass-entry .mast .coachBtn {
+    padding-inline: 7px;
+    font-size: 0.85rem;
+  }
+  .compass-entry .mast .leftNav {
+    gap: 4px;
+  }
+  .compass-entry .copy h1 {
+    font-size: 2.17rem;
+  }
+  .compass-entry .prime {
+    padding-inline: 12px;
+    min-height: 48px;
+    font-size: 1.05rem;
+  }
+  .compass-entry .heroActs {
+    gap: 9px;
+  }
+  .compass-entry .watch {
+    font-size: 0.94rem;
+  }
+  .compass-entry .eyebrow {
+    font-size: 0.91rem;
+  }
+  .compass-entry .callout {
+    left: 0;
+    padding: 7px 9px;
+  }
+  .compass-entry .credits {
+    gap: 9px;
+  }
+  .compass-entry .credits strong {
+    font-size: 0.89rem;
+  }
+  .compass-entry .cards {
+    gap: 10px;
+  }
+  .compass-entry .rail h2 {
+    font-size: 1.08rem;
+  }
+  .compass-entry .stationCaption {
+    padding-inline: 8px;
+  }
+  .compass-entry .stationCaption strong {
+    font-size: 0.94rem;
+  }
+}
 
-@media (max-width: 800px), (max-width: 1023px) and (orientation: portrait) {
-  .maram-intro-layout { grid-template-columns: minmax(0, 1fr); gap: .65rem; padding-block: .5rem 1.2rem; }
-  .maram-stage { width: min(100%, 34rem); margin-inline: auto; height: clamp(15.5rem, 39svh, 25rem); }
-  .maram-signature { inset-block-end: 1%; padding: .4rem .6rem; }
-  .maram-name { font-size: 1rem; }
-  .maram-role { font-size: .72rem; }
-  .maram-intro-copy { align-items: center; text-align: center; }
-  .maram-intro-copy > div { justify-content: center; }
+.compass-entry .person img {
+  max-width: none;
 }
-@media (max-width: 420px) {
-  .maram-portrait img { left: 61%; height: 230%; }
-  .maram-framing { inset-inline-start: auto; inset-inline-end: 0; }
-  .maram-portrait.is-full img { left: 70%; height: 95%; }
+.compass-entry .brand,
+.compass-entry .credits > div,
+.compass-entry .hook {
+  overflow-wrap: anywhere;
 }
-@media (max-width: 800px) and (max-height: 660px) {
-  .maram-stage { height: 12.5rem; }
-  .maram-intro-copy { gap: .45rem; }
-  .maram-intro-copy .maram-summary { order: 1; }
-  .maram-signature { padding: .25rem .35rem; gap: .15rem; }
-  .maram-signature > div { gap: .25rem; }
-  .maram-listen { font-size: .75rem; padding-inline: .65rem; }
+.compass-entry .eyebrow {
+  flex-wrap: wrap;
 }
-@media (min-width: 801px) and (max-height: 500px) {
-  .maram-stage { height: 66svh; }
-  .maram-intro-copy { gap: .4rem; }
-  .maram-intro-copy h1 { font-size: clamp(2rem, 4.5vw, 3rem); }
-  .maram-intro-copy .maram-summary { order: 1; font-size: .875rem; }
+.compass-entry .eyebrow em {
+  font-style: normal;
+  font-size: 0.95em;
+  border-inline-start: 1px solid #a6c6d0;
+  padding-inline-start: 14px;
+  margin-inline-start: 6px;
+}
+.compass-entry .certificateEntry {
+  margin-top: 1rem;
+}
+.compass-entry .art {
+  display: block;
+}
+.compass-entry .stationCaption small {
+  color: #06686d;
+}
+.compass-entry dialog {
+  width: min(92%, 590px);
+  max-height: 88svh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 26px;
+  border: 1px solid #d5eaf0;
+  border-radius: 26px;
+  box-shadow: 0 25px 85px #05285726;
+  margin: auto;
+  color: var(--navy);
+  background: white;
+}
+.compass-entry dialog[open] {
+  animation: entry-reveal 0.28s var(--ease) both;
+}
+.compass-entry dialog::backdrop {
+  background: #09264377;
+  backdrop-filter: blur(7px);
+}
+.compass-entry dialog.welcome {
+  max-width: 480px;
+}
+.compass-entry .welcome video {
+  margin: auto;
+  width: 100%;
+  max-height: 62svh;
+  background: #f1fcff;
+  object-fit: contain;
+  border-radius: 17px;
+}
+.compass-entry .welcome p {
+  font-size: 1rem;
+  margin-top: 12px;
+}
+.compass-entry .modalHd,
+.compass-entry .trialHead,
+.compass-entry .actions,
+.compass-entry .trialOptions,
+.compass-entry .splitBar,
+.compass-entry .roadmap li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.compass-entry .modalHd,
+.compass-entry .actions {
+  justify-content: space-between;
+}
+.compass-entry .modalHd {
+  margin-bottom: 17px;
+}
+.compass-entry .modalHd h2 {
+  font-weight: 800;
+  font-size: 1.56rem;
+}
+.compass-entry .trialHead .art {
+  width: 37%;
+  flex: none;
+  border-radius: 16px;
+}
+.compass-entry .trialHead b {
+  color: var(--teal);
+}
+.compass-entry .trialHead h3 {
+  font-size: 1.27rem;
+  line-height: 1.46;
+  font-weight: 700;
+  margin-top: 8px;
+}
+.compass-entry .trialOptions {
+  margin: 22px auto 14px;
+}
+.compass-entry .trialOptions button {
+  flex: 1;
+  min-height: 52px;
+}
+.compass-entry .trialOptions [aria-pressed='true'] {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: white;
+}
+.compass-entry .trialFeedback {
+  min-height: 110px;
+  border-radius: 17px;
+  padding: 18px 20px;
+  background: #eff9f9;
+  line-height: 1.75;
+}
+.compass-entry .splitBar {
+  gap: 2px;
+  margin-bottom: 12px;
+}
+.compass-entry .splitBar span {
+  text-align: center;
+  color: white;
+  font-weight: 700;
+  background: #0c629a;
+  border-radius: 9px;
+  padding: 8px 0;
+  font-size: 1rem;
+  transition: flex 0.4s;
+}
+.compass-entry .splitBar span + span {
+  background: var(--teal);
+}
+.compass-entry .response {
+  animation: entry-reveal 0.4s var(--ease) both;
+}
+.compass-entry .actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.compass-entry .roadmap li {
+  margin: 0 0 17px;
+}
+.compass-entry .roadmap span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: #dcf9f3;
+  font-weight: 800;
+  color: #036962;
+}
+@media (max-width: 970px) {
+  .compass-entry .eyebrow em {
+    flex-basis: 100%;
+    border: none;
+    padding: 0;
+    margin: 0;
+  }
+  .compass-entry .heroActs {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 520px) {
+  .compass-entry .mast .coachBtn span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .compass-entry .mast .coachBtn .icon {
+    display: block;
+  }
+  .compass-entry .mast .coachBtn {
+    border-radius: 50%;
+    min-width: 41px;
+    padding: 0;
+  }
+  .compass-entry dialog {
+    padding: 16px;
+  }
+  .compass-entry .modalHd h2 {
+    font-size: 1.31rem;
+  }
+  .compass-entry .actions .btn {
+    font-size: 1rem;
+    padding: 9px 15px;
+  }
+  .compass-entry .trialOptions {
+    gap: 7px;
+  }
+  .compass-entry .trialOptions button {
+    padding: 9px 4px;
+  }
+  .compass-entry .trialFeedback {
+    padding: 14px;
+  }
+  .compass-entry .trialHead h3 {
+    font-size: 1.09rem;
+  }
+  .compass-entry .splitBar span {
+    font-size: 0.88rem;
+  }
+}
+@media (max-width: 370px) {
+  .compass-entry .mast .brand svg.logo {
+    width: 30px;
+    height: 30px;
+  }
+  .compass-entry .mast .ib,
+  .compass-entry .mast .coachBtn {
+    width: 37px;
+    height: 39px;
+    min-width: 37px;
+    min-height: 39px;
+  }
+}
+
+body:has(.compass-entry dialog[open]) {
+  overflow: hidden;
+}
+
+@media (max-width: 520px) {
+  .compass-entry .mast .brand {
+    max-width: none;
+    flex: 1;
+    text-wrap: balance;
+  }
+  .compass-entry .callout {
+    bottom: 5%;
+    padding: 7px 10px;
+  }
+  .compass-entry .trialOptions button {
+    line-height: 1.4;
+    transition: transform 0.18s;
+  }
+  .compass-entry .splitBar span {
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .compass-entry .splitBar b {
+    display: block;
+  }
+  .compass-entry .actions {
+    gap: 7px;
+  }
+}
+
+@media (max-width: 370px) {
+  .compass-entry dialog:not(.welcome) {
+    padding: 14px;
+    max-height: 94svh;
+  }
+  .compass-entry .trialHead .art {
+    display: none;
+  }
+  .compass-entry .trialHead h3 {
+    margin-top: 3px;
+  }
+  .compass-entry .trialFeedback {
+    padding: 10px 12px;
+    font-size: 1rem;
+    line-height: 1.52;
+  }
+  .compass-entry .trialOptions {
+    margin: 14px 0 10px;
+  }
+  .compass-entry .actions {
+    margin-top: 12px;
+    gap: 5px;
+  }
+  .compass-entry .actions .btn {
+    font-size: 0.95rem;
+    padding-inline: 10px;
+  }
+  .compass-entry .actions .link {
+    font-size: 0.92rem;
+  }
+  .compass-entry .actions svg {
+    display: none;
+  }
 }

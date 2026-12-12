@@ -1,18 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useMotionPaused, toggleMotion } from '../lib/motionPreference';
+import { durationLabel } from '../lib/durationLabel';
+import { useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import {
-  Sparkles,
   ArrowLeft,
-  Compass,
-  Layers,
-  Clock,
   Award,
+  Clock,
+  Compass,
   Lock,
+  Map,
+  Pause,
+  Play,
   UserCog,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import { soundEngine } from '../lib/sound';
-import { MaramWelcome } from './MaramWelcome';
+import { MaramWelcome, type WelcomePlayer } from './MaramWelcome';
+import { ar, StationPreview, stationTitles } from './StationPreview';
+import { dial, mark } from './CompassArt';
+import './MaramWelcome.css';
 
 interface SunlitVideoCurtainProps {
   title: string;
@@ -26,10 +35,18 @@ interface SunlitVideoCurtainProps {
   durationMinutes?: number;
   isDemo?: boolean;
   returningName?: string;
+  onViewCertificate?: () => void;
   onEnter: () => void;
 }
 
-export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
+const steps = [
+  'اختاري التحدّي الذي تواجهينه في صفّك وأجيبي عن القياس القبلي.',
+  'حدّدي هدفًا للدرس، ورتّبي المهام ووزّعي الوقت وجرّبي قرارًا صفّيًا.',
+  'قارني نتيجتك بعد الورشة، ثم احفظي خطة لحصّتك القادمة.',
+  'راجعي حالة الحضور، وعند إصدار الشهادة ستجدين رقمها وملفّاتها هنا.',
+];
+
+export function SunlitVideoCurtain({
   title,
   subtitle,
   schoolName,
@@ -37,167 +54,293 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
   presenterLabel,
   principalName,
   sessionDate,
-  sessionMode = 'open',
-  durationMinutes = 45,
-  isDemo = false,
+  sessionMode,
+  durationMinutes,
+  isDemo,
   returningName,
+  onViewCertificate,
   onEnter,
-}) => {
-  const reduceMotion = useReducedMotion();
-  const [exiting, setExiting] = useState(false);
-  const exitTimer = useRef<number | undefined>(undefined);
-  const presenterPath = schoolSlug ? `/presenter/${schoolSlug}` : '/presenter';
-  useEffect(() => () => window.clearTimeout(exitTimer.current), []);
-
-  const handleEnter = () => {
+}: SunlitVideoCurtainProps) {
+  const reduce = useReducedMotion();
+  const paused = useMotionPaused();
+  const [muted, mute] = useState(soundEngine.isMuted());
+  const [station, select] = useState<number | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const player = useRef<WelcomePlayer>(null);
+  const action = returningName ? 'استكملي الورشة' : schoolSlug ? 'ابدئي الورشة' : 'دخول الورشة';
+  const [role, presenter] = presenterLabel?.split(/:\s*/, 2) ?? [];
+  const date =
+    sessionDate && Number.isFinite(Date.parse(sessionDate))
+      ? new Date(sessionDate).toLocaleDateString('ar-SA-u-ca-gregory-nu-arab', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          timeZone: 'Asia/Riyadh',
+        })
+      : '';
+  const play = () => player.current?.open();
+  const enter = () => {
+    dialog.current?.close();
     soundEngine.playSuccess();
-    if (reduceMotion) {
-      onEnter();
-      return;
-    }
-    setExiting(true);
-    exitTimer.current = window.setTimeout(onEnter, 420);
+    onEnter();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
-
+  function open(index: number | null) {
+    select(index);
+    soundEngine.playTick();
+    dialog.current?.showModal();
+    dialog.current?.scrollTo(0, 0);
+  }
   return (
-    <motion.section
-      initial={{ opacity: 1 }}
-      animate={exiting ? { opacity: 0, scale: 1.04 } : { opacity: 1, scale: 1 }}
-      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-      className="relative min-h-screen w-full overflow-hidden flex flex-col justify-between bg-[#EDF4FF] text-[#0F1D4A]"
-    >
-      <div className="absolute inset-0 z-0">
-        <img
-          src="/media/hero-poster-1344.webp"
-          srcSet="/media/hero-poster-360.webp 360w, /media/hero-poster-720.webp 720w, /media/hero-poster-1344.webp 1344w"
-          sizes="(max-aspect-ratio: 16/9) 178vh, 100vw"
-          alt=""
-          fetchPriority="high"
-          className="h-full w-full object-cover"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(to right, rgba(247,250,255,0.97) 0%, rgba(247,250,255,0.88) 40%, rgba(237,246,251,0.48) 68%, rgba(237,246,251,0.50) 100%)',
-          }}
-        />
-      </div>
-
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 pt-4 sm:pt-5">
-        <div className="flex items-center gap-2.5 rounded-full border border-white/90 bg-white/92 px-4 py-2 shadow-xl shadow-[#0F1D4A]/10 backdrop-blur-2xl max-w-full">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1636] via-[#2553EB] to-[#0D9488] text-white shadow-md">
-            <Compass className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-xs sm:text-sm font-extrabold text-[#0F1D4A]">
-              {schoolName || <><span className="sm:hidden">البوصلة التربوية</span><span className="hidden sm:inline">منصة البوصلة التربوية التفاعلية</span></>}
-            </p>
-            {presenterLabel && <p className="truncate text-[11px] font-bold text-[#2553EB]">{presenterLabel}</p>}
+    <div className={`compass-entry${paused || reduce ? ' still' : ''}`} dir="rtl">
+      <div className="landing">
+        <div className="wash" aria-hidden="true" />
+        <header className="wide mast">
+          <div className="brand">
+            {mark}
+            <div>{schoolName || 'البوصلة التربوية'}</div>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={presenterPath}
-            className="bousla-toolbar-control border-[#2553EB]/35 text-[#2553EB]"
-          >
-            <UserCog className="h-3.5 w-3.5 shrink-0" />
-            <span>دخول المدرّبة</span>
-          </Link>
-
-          {!schoolSlug && (
-            <Link
-              to="/owner"
-              aria-label="إدارة المنصة"
-              title="إدارة المنصة"
-              className="bousla-toolbar-control w-11 px-0"
+          <nav className="nav">
+            <a
+              className="navLink"
+              href="#stations"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('railHd')?.focus({ preventScroll: true });
+                document
+                  .getElementById('stations')
+                  ?.scrollIntoView({ behavior: paused || reduce ? 'instant' : 'smooth' });
+              }}
             >
-              <Lock className="h-4 w-4" />
+              محطات الورشة
+            </a>
+            <button type="button" className="navLink" onClick={() => open(null)}>
+              ماذا ستنجزين؟
+            </button>
+          </nav>
+          <div className="leftNav">
+            <div className="tools">
+              {!reduce && (
+                <button
+                  type="button"
+                  className="ib"
+                  title={paused ? 'تشغيل الحركة' : 'إيقاف الحركة'}
+                  aria-label={paused ? 'تشغيل الحركة' : 'إيقاف الحركة'}
+                  onClick={toggleMotion}
+                >
+                  {paused ? <Play /> : <Pause />}
+                </button>
+              )}
+              <button
+                type="button"
+                className="ib"
+                title={muted ? 'تشغيل المؤثرات الصوتية' : 'كتم المؤثرات الصوتية'}
+                aria-label={muted ? 'تشغيل المؤثرات الصوتية' : 'كتم المؤثرات الصوتية'}
+                onClick={() => mute(soundEngine.toggleMute())}
+              >
+                {muted ? <VolumeX /> : <Volume2 />}
+              </button>
+              {!schoolSlug && (
+                <Link className="ib" to="/owner" aria-label="إدارة المنصة" title="إدارة المنصة">
+                  <Lock />
+                </Link>
+              )}
+            </div>
+            <Link
+              className="coachBtn"
+              to={schoolSlug ? `/presenter/${schoolSlug}` : '/presenter'}
+              aria-label="مدخل المدرّبة"
+            >
+              <UserCog className="icon" />
+              <span>مدخل المدرّبة</span>
             </Link>
-          )}
-
-        </div>
-      </header>
-
-      <div className="maram-intro-layout">
-        <MaramWelcome key={schoolSlug || 'public'} />
-        <div className="maram-intro-copy flex flex-col items-start gap-3 text-right sm:gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2553EB]/25 bg-white/92 px-3.5 py-1.5 text-xs font-bold text-[#2553EB] shadow-sm">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              <span>
-                {isDemo ? 'نسخة تجريبية للمعاينة' : `ورشة تفاعلية قصيرة • ${durationMinutes} دقيقة`}
-              </span>
-            </span>
-            {schoolSlug && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0D9488]/30 bg-[#F0FDFA]/95 px-3 py-1.5 text-xs font-bold text-[#0F665F]">
-                <span>{sessionMode === 'live' ? 'جلسة حية موجهة' : 'جلسة مفتوحة للانضمام'}</span>
-                {sessionDate ? ` • ${sessionDate}` : ''}
-              </span>
+          </div>
+        </header>
+        <main className="wide hero">
+          <div className="copy">
+            <div className="eyebrow">
+              <i />
+              {isDemo
+                ? 'معاينة تجريبية'
+                : sessionMode === 'live'
+                  ? 'ورشة مباشرة للمعلمات'
+                  : 'ورشة تفاعلية للمعلمات'}
+              {durationMinutes ? (
+                <>
+                  <span />
+                  <Clock className="icon" />
+                  {durationLabel(durationMinutes)}
+                </>
+              ) : null}
+              {date && <em>{date}</em>}
+            </div>
+            <h1>
+              {title.trim() === 'البوصلة التربوية' ? (
+                <>
+                  البوصلة <b>التربوية</b>
+                </>
+              ) : (
+                title
+              )}
+            </h1>
+            <p className="sub">{subtitle}</p>
+            <p className="hook">
+              {returningName ? (
+                <>
+                  أهلًا بعودتكِ، {returningName}
+                  <br />
+                  يمكنكِ متابعة رحلتكِ من حيث توقّفتِ.
+                </>
+              ) : (
+                <>
+                  بقيت دقيقتان على الجرس.
+                  <br />
+                  كيف تعرفين ما تعلّمته كل طالبة؟
+                </>
+              )}
+            </p>
+            <div className="heroActs">
+              <button type="button" className="btn prime" onClick={enter}>
+                <Compass className="icon" />
+                {action}
+              </button>
+              <button type="button" className="watch" onClick={play}>
+                <Play className="icon" />
+                ترحيب مرام <bdi dir="ltr">٠:١٩</bdi>
+              </button>
+            </div>
+            {onViewCertificate && (
+              <button type="button" className="second certificateEntry" onClick={onViewCertificate}>
+                <Award size={21} />
+                عرض شهادتي وتنزيلها
+              </button>
+            )}
+            {(presenterLabel || principalName) && (
+              <div className="credits">
+                {presenterLabel && (
+                  <div>
+                    <span>{presenter ? role : 'تقديم'}</span>
+                    <strong>{presenter || presenterLabel}</strong>
+                  </div>
+                )}
+                {principalName && (
+                  <div>
+                    <span>مديرة المدرسة</span>
+                    <strong>{principalName}</strong>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-
-          <div className="space-y-2">
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold leading-[1.1] tracking-tight bg-gradient-to-l from-[#0B1636] via-[#1D4ED8] to-[#0D9488] bg-clip-text text-transparent drop-shadow-xs">
-              {title}
-            </h1>
-            <div
-              aria-hidden="true"
-              className="mx-auto min-[801px]:mr-0 h-1.5 w-36 sm:w-48 rounded-full bg-gradient-to-l from-amber-400 via-[#2553EB] to-[#0D9488] shadow-[0_0_16px_rgba(245,158,11,0.45)]"
-            />
-          </div>
-
-          <p className="text-xl sm:text-3xl font-bold text-[#2553EB]">{subtitle}</p>
-
-          <p className="maram-summary max-w-xl text-sm sm:text-lg leading-relaxed text-[#334675] font-medium">
-            اختاري هدف الدرس، ووزّعي زمنه، وجرّبي استجابةً لموقف صفّي. تخرجين من الورشة بخطّتكِ{' '}
-            <strong className="text-[#0F1D4A]">«بوصلة حصتي»</strong> لتطبّقيها في حصتكِ القادمة.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              disabled={exiting}
-              onClick={handleEnter}
-              className="bousla-primary bousla-shimmer-btn group relative min-h-[54px] gap-3 overflow-hidden px-8 text-base sm:text-lg"
-            >
-              <span className="relative z-10">
-                {returningName
-                  ? `استكملي رحلتك أ. ${returningName.replace(/^أ\.\s*/, '')}`
-                  : schoolSlug
-                  ? 'انضمّي إلى الورشة الآن'
-                  : 'ابدئي الورشة التفاعلية'}
-              </span>
-              <ArrowLeft className="relative z-10 h-5 w-5 transition-transform duration-300 group-hover:-translate-x-1.5" />
-            </button>
-          </div>
-
-          {(presenterLabel || principalName) && (
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 pt-1 text-xs sm:text-sm font-bold text-[#334675]">
-              {presenterLabel && <span>{presenterLabel}</span>}
-              {principalName && <span>مديرة المدرسة: أ. {principalName}</span>}
+          <div className="visual">
+            <div className="arrangement">
+              <div className="rings">{dial}</div>
+              <div className="breeze" aria-hidden="true">
+                {Array.from({ length: 13 }, (_, i) => (
+                  <i
+                    key={i}
+                    style={
+                      {
+                        '--x': `${(i * 71 + 3) % 97}%`,
+                        '--y': `${(i * 67 + 12) % 82}%`,
+                        '--delay': `${-i * 0.69}s`,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+              <div className="person">
+                <img
+                  src="/media/maram-presenter.webp"
+                  alt="مرام، المرشدة الافتراضية، تحمل جهازًا عليه بوصلة"
+                  width="1024"
+                  height="1536"
+                  fetchPriority="high"
+                />
+              </div>
+              <button type="button" className="callout" aria-label="عرض ترحيب مرام بالفيديو" onClick={play}>
+                <span className="wave">
+                  {[12, 25, 18, 32, 22, 10].map((v, i) => (
+                    <i key={i} style={{ height: v, animationDelay: `${-i * 0.23}s` }} />
+                  ))}
+                </span>
+                <span>
+                  <b>أ. مرام</b>مرشدتكِ الافتراضية
+                </span>
+              </button>
             </div>
-          )}
-        </div>
+          </div>
+        </main>
       </div>
-
-      <footer className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-5 pb-5">
-        <div className="grid grid-cols-3 gap-2 sm:gap-4 rounded-2xl border border-white/90 bg-white/88 p-3 sm:p-3.5 shadow-lg backdrop-blur-xl text-center">
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-sm font-bold text-[#0F1D4A]">
-            <Layers className="h-4 w-4 text-[#2553EB] shrink-0" />
-            <span>٤ محطات تطبيقية</span>
-          </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-sm font-bold text-[#0F1D4A] border-x border-[#DCE5F2] px-2">
-            <Clock className="h-4 w-4 text-[#0D9488] shrink-0" />
-            <span>بوصلة AI مرافقة</span>
-          </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-sm font-bold text-[#0F1D4A]">
-            <Award className="h-4 w-4 text-amber-500 shrink-0" />
-            <span>بوصلة حصتي + شهادة QR</span>
-          </div>
+      <section className="wide stations" id="stations" aria-labelledby="railHd">
+        <div className="rail">
+          <h2 id="railHd" tabIndex={-1}>
+            أربع محطات <span>لحصّتكِ القادمة</span>
+          </h2>
+          <button type="button" className="link" onClick={() => open(null)}>
+            <Map className="icon" />
+            خريطة الرحلة
+          </button>
         </div>
-      </footer>
-    </motion.section>
+        <div className="cards">
+          {stationTitles.map((name, i) => (
+            <button type="button" key={name} className="station" onClick={() => open(i)}>
+              <span className={`art art${i}`} aria-hidden="true" />
+              <span className="stationCaption">
+                <strong>{name}</strong>
+                <small>
+                  جرّبي <ArrowLeft size={16} />
+                </small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <dialog
+        ref={dialog}
+        aria-labelledby="trial-title"
+        onClose={() => select(null)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+      >
+        <div className="modalHd">
+          <h2 id="trial-title">{station === null ? 'خريطة الرحلة' : stationTitles[station]}</h2>
+          <button type="button" className="ib" aria-label="إغلاق" onClick={() => dialog.current?.close()}>
+            <X />
+          </button>
+        </div>
+        {station === null ? (
+          <>
+            <ol className="roadmap">
+              {steps.map((step, i) => (
+                <li key={i}>
+                  <span>{ar(i + 1)}</span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            {sessionMode === 'live' && <p>تفتح المدرّبة محطات الجلسة المباشرة بالتتابع.</p>}
+            <div className="actions">
+              <button type="button" className="btn" onClick={enter}>
+                {action}
+              </button>
+              <button type="button" className="link" onClick={() => open(0)}>
+                جرّبي أول محطة
+              </button>
+            </div>
+          </>
+        ) : (
+          <StationPreview
+            key={station}
+            index={station}
+            next={() => open((station + 1) % 4)}
+            enter={enter}
+            action={action}
+          />
+        )}
+      </dialog>
+      <MaramWelcome player={player} />
+    </div>
   );
-};
+}

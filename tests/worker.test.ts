@@ -66,6 +66,28 @@ const presenter = 'presenter/taif-21/';
 const pin = 'test-session-pin';
 
 describe('Workshop API on a fresh migrated database', () => {
+  it('returns an existing certificate unchanged after a live reset and a future session date', async () => {
+    const { id, path } = await join();
+    await call(presenter + 'participants/' + id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    const other = await join();
+    await call(presenter + 'participants/' + other.id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    const first = (await (await call(path + '/certificate', 'POST')).json() as any).certificate;
+    await call(presenter + 'settings', 'PATCH', { mode: 'live', active_stage: 'warmup' }, pin);
+    expect((await call(other.path + '/certificate', 'POST')).status).toBe(409);
+    expect((await call(path + '/satisfaction', 'POST', {rating: 5})).status).toBe(409);
+    expect(first.session_snapshot.session_date).toBe('2026-12-01');
+    await call(presenter + 'settings', 'PATCH', { session_date: '2999-01-01', mode: 'live', active_stage: 'warmup' }, pin);
+    const resume = await (await call(path)).json() as any;
+    expect(resume.school).toMatchObject({ session_date: '2999-01-01', mode: 'live', active_stage: 'warmup' });
+    expect(resume.certificate).toEqual(first);
+    const again = await call(path + '/certificate', 'POST');
+    expect(again.status).toBe(200);
+    expect((await again.json() as any).certificate).toEqual(first);
+    const overview = await (await call(presenter + 'overview', 'GET', undefined, pin)).json() as any;
+    expect(overview.roster.find((row: any) => row.id === id).certificate).toEqual(first);
+    expect((await call(presenter + 'overview')).ok).toBe(false);
+    expect((await (await call('verify/' + first.verify_code)).json() as any).valid).toBe(true);
+  });
   it('accepts one official attempt per type, counts a post-first pre as late, and matches CSV with the roster', async () => {
     const { path } = await join();
     const exam = (type: 'pre' | 'post') => call(path + '/assessment', 'POST', { attemptType: type, answers: answers(type) });

@@ -1,3 +1,6 @@
+import { durationLabel } from '../lib/durationLabel';
+import { motionPaused } from '../lib/motionPreference';
+import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -62,6 +65,19 @@ function getCompletedStages(bundle: ParticipantBundle) {
   return completedStages;
 }
 
+// A guest may use a browser that blocks storage. A successful join must never look like a failed one.
+function lookupSession(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function storeLocally(key: string, value: string | null) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+    return true;
+  } catch { return false; }
+}
+
 function resumeStage(bundle: ParticipantBundle): WorkshopStage {
   if (bundle.school.mode === 'live') return bundle.school.active_stage;
   const completed = getCompletedStages(bundle);
@@ -81,6 +97,7 @@ export const WorkshopPage: React.FC = () => {
   const [conflict, setConflict] = useState<ParticipantBundle | null>(null);
   const [draftEpoch, setDraftEpoch] = useState(0);
   const savingRef = useRef(false);
+  const saveVersion = useRef(0);
   const [school, setSchool] = useState<SchoolConfig | null>(null);
   const [bundle, setBundle] = useState<ParticipantBundle | null>(null);
   const [stage, setStage] = useState<WorkshopStage>('warmup');
@@ -89,6 +106,7 @@ export const WorkshopPage: React.FC = () => {
 
   // Join form state
   const [displayName, setDisplayName] = useState('');
+  const [storageLimited, setStorageLimited] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
 
@@ -123,14 +141,14 @@ export const WorkshopPage: React.FC = () => {
         setSchool(schoolRes.school);
 
         const canonicalKey = 'bousla_token_' + schoolRes.school.slug.toLowerCase();
-        const resumeToken = linkToken || localStorage.getItem(canonicalKey) || localStorage.getItem(storageKey);
+        const resumeToken = linkToken || lookupSession(canonicalKey) || lookupSession(storageKey);
         if (resumeToken) {
           try {
             const pBundle = await api.getParticipant(resumeToken);
             if (!cancelled && pBundle.school.slug.toLowerCase() === schoolRes.school.slug.toLowerCase()) {
-              localStorage.setItem(canonicalKey, pBundle.participant.recovery_token);
+              setStorageLimited(!storeLocally(canonicalKey, pBundle.participant.recovery_token));
               setBundle(pBundle);
-              setStage(resumeStage(pBundle));
+              setStage(linkToken && pBundle.certificate ? 'certificate' : resumeStage(pBundle));
               if (linkToken) {
                 const clean = new URL(window.location.href);
                 clean.searchParams.delete('resume');
@@ -144,8 +162,8 @@ export const WorkshopPage: React.FC = () => {
             if (cancelled) return;
             const status = (err as { status?: number }).status;
             if (!linkToken && (status === 401 || status === 404 || status === 410)) {
-              localStorage.removeItem(canonicalKey);
-              localStorage.removeItem(storageKey);
+              storeLocally(canonicalKey, null);
+              storeLocally(storageKey, null);
             } else {
               throw err;
             }
@@ -172,15 +190,24 @@ export const WorkshopPage: React.FC = () => {
     const activeSlug = bundle.school.slug;
     const token = bundle.participant.recovery_token;
     let previousStage = bundle.school.active_stage;
-    const timer = setInterval(async () => {
+    let refreshCount = 0;
+    const refresh = async () => {
       if (polling || document.hidden || savingRef.current) return;
       polling = true;
+      const version = saveVersion.current;
       try {
-        const current = stage === 'certificate' ? await api.getParticipant(token) : null;
+        // Also surface certificates issued by the trainer while a participant is on another screen.
+        const checkRecord = stage === 'certificate' || ++refreshCount % 5 === 0;
+        const current = checkRecord ? await api.getParticipant(token) : null;
         const school = current?.school ?? (await api.getSchool(activeSlug)).school;
-        if (cancelled || savingRef.current) return;
+        if (cancelled || savingRef.current || version !== saveVersion.current) return;
         setSchool(school);
-        setBundle(prev => current ?? (prev && { ...prev, school }));
+        setBundle(prev => {
+          if (!prev || prev.participant.recovery_token !== token) return prev;
+          if (current && stage === 'certificate') return current;
+          // Do not overwrite unsaved work in another station.
+          return { ...prev, school, certificate: current ? current.certificate : prev.certificate };
+        });
         if (school.mode === 'live' && school.active_stage !== previousStage) {
           showToast('فتحت المدرّبة محطة ' + STAGE_META[school.active_stage].title);
         }
@@ -188,7 +215,9 @@ export const WorkshopPage: React.FC = () => {
       } catch {
         // Keep the open form available while connectivity recovers.
       } finally { polling = false; }
-    }, 6000);
+    };
+    if (stage === 'certificate') void refresh();
+    const timer = setInterval(refresh, 6000);
     return () => { cancelled = true; clearInterval(timer); };
   }, [bundle?.participant.id, stage]);
 
@@ -202,7 +231,7 @@ export const WorkshopPage: React.FC = () => {
     setJoinError('');
     try {
       const pBundle = await api.joinWorkshop(school.slug, { displayName: displayName.trim() });
-      localStorage.setItem('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token);
+      setStorageLimited(!storeLocally('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token));
       setBundle(pBundle);
       setStage(resumeStage(pBundle));
       soundEngine.playSuccess();
@@ -222,7 +251,7 @@ export const WorkshopPage: React.FC = () => {
       if (bundle?.school.mode === 'live') {
         const liveIdx = STAGE_ORDER.indexOf(bundle.school.active_stage);
         const targetIdx = STAGE_ORDER.indexOf(next);
-        if (targetIdx > liveIdx) {
+        if (targetIdx > liveIdx && !(next === 'certificate' && bundle.certificate)) {
           showToast('هذه المحطة ستُفتح فور انتقال المدرّبة إليها.');
           return;
         }
@@ -230,9 +259,9 @@ export const WorkshopPage: React.FC = () => {
       setConflict(null);
       setSyncStatus('idle');
       setStage(next);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: motionPaused() ? 'instant' : 'smooth' });
     },
-    [bundle?.school.mode, bundle?.school.active_stage]
+    [bundle?.school.mode, bundle?.school.active_stage, bundle?.certificate]
   );
 
   if (loading) {
@@ -272,13 +301,17 @@ export const WorkshopPage: React.FC = () => {
           subtitle={school.workshop_title.split(':')[1]?.trim() || 'أسرار إدارة الوقت والصف'}
           schoolName={school.school_name}
           schoolSlug={school.slug}
-          presenterLabel={`${school.presenter_role}: أ. ${school.presenter_name}`}
+          presenterLabel={`${school.presenter_role}: ${school.is_demo ? '' : 'أ. '}${school.presenter_name.replace(/^أ\.\s*/, '')}`}
           principalName={school.principal_name}
           durationMinutes={school.duration_minutes}
           sessionDate={school.session_date}
           sessionMode={school.mode}
           isDemo={Boolean(school.is_demo)}
           returningName={bundle?.participant.display_name}
+          onViewCertificate={bundle?.certificate ? () => {
+            navigateStage('certificate');
+            setCurtainDismissed(true);
+          } : undefined}
           onEnter={() => setCurtainDismissed(true)}
         />
         {Boolean(school.is_demo) && <PublicPlatformFooter flushTop />}
@@ -337,12 +370,12 @@ export const WorkshopPage: React.FC = () => {
 
               <div className="inline-flex items-center gap-2 rounded-full border border-[#0D9488]/25 bg-[#F0FDFA] px-3.5 py-1.5 text-xs font-bold text-[#0F766E]">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                <span>ورشة تفاعلية • {school.duration_minutes} دقيقة</span>
+                <span>{school.mode === 'live' ? 'ورشة مباشرة' : 'ورشة تفاعلية'} • {durationLabel(school.duration_minutes)}</span>
               </div>
 
               <h1 className="text-4xl sm:text-5xl font-bold leading-tight text-[#0F1D4A]">
                 {school.workshop_title.split(':')[0]}
-                <span className="mt-1.5 block text-2xl sm:text-3xl font-bold text-[#2553EB]">
+                <span className="mt-1.5 block text-2xl sm:text-3xl font-bold text-[#007d80]">
                   {school.workshop_title.split(':')[1] || 'أسرار إدارة الوقت والصف'}
                 </span>
               </h1>
@@ -356,6 +389,9 @@ export const WorkshopPage: React.FC = () => {
 
               {/* 1-Step Google OR Name Entry Card */}
               <form onSubmit={handleJoin} className="studio-card rounded-3xl p-6 space-y-4">
+                <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm leading-relaxed text-teal-900">
+                  سبق أن شاركتِ؟ افتحي رابط الاستكمال الشخصي أو استخدمي المتصفح نفسه للوصول إلى شهادتكِ. إدخال الاسم مجددًا ينشئ مشاركة جديدة.
+                </p>
                 <div className="flex items-center justify-between text-xs font-semibold text-[#526591]">
                   <span>رمز الجلسة مرتبط تلقائيًا:</span>
                   <span className="rounded-lg bg-[#EBF3FF] px-2.5 py-1 font-mono font-bold text-[#2553EB]">
@@ -367,7 +403,7 @@ export const WorkshopPage: React.FC = () => {
                   label="أو الدخول بالاسم فقط بدون حساب"
                   onCredential={async (credential) => {
                     const pBundle = await api.joinWithGoogle(school.slug, credential);
-                    localStorage.setItem('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token);
+                    setStorageLimited(!storeLocally('bousla_token_' + pBundle.school.slug.toLowerCase(), pBundle.participant.recovery_token));
                     setBundle(pBundle);
                     setStage(resumeStage(pBundle));
                     soundEngine.playSuccess();
@@ -416,19 +452,18 @@ export const WorkshopPage: React.FC = () => {
                     مديرة المدرسة: <strong className="text-[#0F1D4A]">أ. {school.principal_name}</strong>
                   </span>
                 )}
-                <div className="landing-guide"><BouslaAIFloating stage="join" /></div>
               </div>
             </motion.div>
 
             <div className="lg:col-span-6">
-              <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0B1636] via-[#132961] to-[#0D3D4E] border border-amber-300/25 shadow-2xl shadow-[#0B1636]/25 p-4 sm:p-6">
+              <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#e3faf8] via-[#eef6ff] to-[#d7efff] border border-teal-200/40 shadow-xl shadow-sky-900/10 p-4 sm:p-6">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-amber-400/18 blur-3xl"
+                  className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-amber-200/25 blur-3xl"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-teal-400/20 blur-3xl"
+                  className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-teal-300/25 blur-3xl"
                 />
                 <div className="relative z-10">
                   <Compass3D />
@@ -437,6 +472,7 @@ export const WorkshopPage: React.FC = () => {
             </div>
           </div>
         </main>
+        <BouslaAIFloating stage="join" />
         {Boolean(school.is_demo) && <PublicPlatformFooter />}
       </div>
     );
@@ -447,6 +483,7 @@ export const WorkshopPage: React.FC = () => {
   const product = bundle.products[stage as StationKey];
   const revision = product?.revision ?? 0;
   const applySave = async (action: () => Promise<ParticipantBundle>, clearLocal = false) => {
+    saveVersion.current++;
     savingRef.current = true;
     setSyncStatus('saving');
     try {
@@ -480,7 +517,7 @@ export const WorkshopPage: React.FC = () => {
   const prevStage = currentStageIdx > 0 ? STAGE_ORDER[currentStageIdx - 1] : null;
   const nextStage = currentStageIdx < STAGE_ORDER.length - 1 ? STAGE_ORDER[currentStageIdx + 1] : null;
   const isNextLockedByLive =
-    Boolean(nextStage) &&
+    Boolean(nextStage) && !(nextStage === 'certificate' && bundle.certificate) &&
     bundle.school.mode === 'live' &&
     STAGE_ORDER.indexOf(nextStage!) > STAGE_ORDER.indexOf(bundle.school.active_stage);
   const isLiveLockedAhead =
@@ -493,7 +530,10 @@ export const WorkshopPage: React.FC = () => {
         currentStage={stage}
         completedStages={completedStages}
         onNavigate={navigateStage}
-        onReplayCurtain={() => setCurtainDismissed(false)}
+        onReplayCurtain={() => {
+          setCurtainDismissed(false);
+          window.scrollTo({top: 0, behavior: 'instant'});
+        }}
         liveStage={bundle.school.mode === 'live' ? bundle.school.active_stage : undefined}
         syncStatus={syncStatus === 'idle' && readDraft(draftKey) ? 'local' : syncStatus}
         schoolName={`${bundle.school.school_name} • ${bundle.participant.display_name}`}
@@ -527,7 +567,25 @@ export const WorkshopPage: React.FC = () => {
       </AnimatePresence>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 sm:pt-8">
-        {isLiveLockedAhead ? (
+        {storageLimited && <div className="no-print mx-auto mb-4 max-w-3xl rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+          <label>متصفحكِ لا يحفظ الجلسة. احتفظي بهذا الرابط الخاص للعودة لشهادتكِ ولا تشاركيه مع أحد.
+            <input dir="ltr" className="luxury-input mt-2 w-full rounded-xl p-3" readOnly onFocus={e => e.target.select()}
+              value={`${window.location.origin}/s/${school.slug}#resume=${encodeURIComponent(bundle.participant.recovery_token)}`} />
+          </label>
+        </div>}
+        {stage !== 'certificate' && bundle.certificate && (
+          <div className="no-print mb-3 text-center">
+            <button type="button" onClick={() => navigateStage('certificate')}
+              className="min-h-11 rounded-xl bg-teal-50 px-5 py-2 font-bold text-teal-900">
+              عرض شهادتي وتنزيلها
+            </button>
+          </div>
+        )}
+        {isLiveLockedAhead && stage === 'certificate' && bundle.certificate ? (
+          <div className="mx-auto max-w-4xl">
+            <IssuedCertificate school={bundle.school} certificate={bundle.certificate}/>
+          </div>
+        ) : isLiveLockedAhead ? (
           <div className="studio-card mx-auto max-w-xl rounded-3xl p-8 text-center space-y-4">
             <Lock className="mx-auto h-10 w-10 text-[#2553EB]" />
             <h2 className="text-xl font-bold text-[#0F1D4A]">الجلسة الحية: بانتظار فتح المحطة من المدرّبة</h2>
@@ -561,7 +619,10 @@ export const WorkshopPage: React.FC = () => {
                   <button className="rounded-xl border p-2" onClick={() => { clearDraft(draftKey); setBundle(conflict); setConflict(null); setDraftEpoch(n => n + 1); setSyncStatus('saved'); }}>استخدام النسخة المحفوظة</button>
                   <button className="rounded-xl border p-2" onClick={() => {
                     const local = readDraft(draftKey);
-                    if (local) localStorage.setItem(draftKey, JSON.stringify({...local, revision: conflict.products[stage as StationKey]?.revision ?? 0}));
+                    if (local && !storeLocally(draftKey, JSON.stringify({...local, revision: conflict.products[stage as StationKey]?.revision ?? 0}))) {
+                      showToast('تعذّر حفظ النسخة المحلية. احتفظي بنسخة من إجابتكِ قبل المتابعة.');
+                      return;
+                    }
                     setBundle(conflict); setConflict(null); setSyncStatus('local');
                   }}>الإبقاء على مسودتي وتحريرها</button>
                 </div>
@@ -591,7 +652,7 @@ export const WorkshopPage: React.FC = () => {
                       />
                       <div>
                         <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md">
-                          الافتتاح والتهيئة • ٣ دقائق
+                          الافتتاح والتهيئة{school.duration_minutes === 45 ? ' • ٣ دقائق' : ''}
                         </span>
                         <h2 className="mt-1 text-2xl sm:text-3xl font-bold">
                           أهلًا بكِ{' '}
@@ -644,11 +705,11 @@ export const WorkshopPage: React.FC = () => {
                     <div className="mt-6 flex justify-end">
                       <button
                         type="button"
-                        disabled={!bundle.participant.warmup_challenge}
+                        disabled={!bundle.participant.warmup_challenge || isNextLockedByLive || syncStatus === 'saving'}
                         onClick={() => navigateStage('pre')}
                         className="bousla-primary min-h-[50px] gap-2 px-8 py-3 text-base"
                       >
-                        <span>الانتقال إلى القياس القبلي (٣ دقائق)</span>
+                        <span>{isNextLockedByLive ? 'بانتظار فتح القياس القبلي' : 'الانتقال إلى القياس القبلي'}</span>
                         <ArrowLeft className="h-4 w-4" />
                       </button>
                     </div>
@@ -788,13 +849,13 @@ export const WorkshopPage: React.FC = () => {
             onClick={() => {
               if (prevStage) {
                 soundEngine.playTick();
-                navigateStage(prevStage);
+                navigateStage(isLiveLockedAhead ? bundle.school.active_stage : prevStage);
               }
             }}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCE5F2] bg-white px-3 sm:px-4 text-xs sm:text-sm font-bold text-[#0F1D4A] transition hover:border-[#2553EB] hover:text-[#2553EB] disabled:opacity-40 disabled:pointer-events-none"
           >
             <ArrowRight className="h-4 w-4 shrink-0" />
-            <span>السابق</span>
+            <span>{isLiveLockedAhead ? 'للجلسة' : 'السابق'}</span>
           </button>
 
           <div className="min-w-0 flex-1 text-center px-1">
@@ -809,16 +870,19 @@ export const WorkshopPage: React.FC = () => {
 
           <button
             type="button"
-            disabled={!nextStage || isNextLockedByLive}
+            disabled={isNextLockedByLive || syncStatus === 'saving' || (stage === 'warmup' && !bundle.participant.warmup_challenge)}
             onClick={() => {
               if (nextStage) {
                 soundEngine.playTick();
                 navigateStage(nextStage);
+              } else {
+                setCurtainDismissed(false);
+                window.scrollTo({top: 0, behavior: 'instant'});
               }
             }}
             className="bousla-primary min-h-11 gap-1.5 px-3.5 text-xs sm:px-5 sm:text-sm"
           >
-            <span>{isNextLockedByLive ? 'بانتظار المدرّبة' : 'التالي'}</span>
+            <span>{!nextStage ? 'الرئيسية' : isNextLockedByLive ? 'بانتظار المدرّبة' : 'التالي'}</span>
             {isNextLockedByLive ? <Lock className="h-3.5 w-3.5 shrink-0" /> : <ArrowLeft className="h-4 w-4 shrink-0" />}
           </button>
         </div>

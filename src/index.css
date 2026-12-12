@@ -300,21 +300,27 @@
   body:has(.bousla-certificate-sheet) {
     page: workshop-certificate;
   }
-  #root :is(div, main):has(.bousla-certificate-sheet) {
-    min-height: 0;
-    max-width: none;
-    padding: 0;
-    margin: 0;
+  body:has(.bousla-certificate-sheet) :is(div, main, section):has(.bousla-certificate-sheet) {
+    display: block !important;
+    position: static !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  body:has(.bousla-certificate-sheet) :has(.bousla-certificate-sheet) > :not(:has(.bousla-certificate-sheet), .bousla-certificate-sheet),
+  body:has(.bousla-certificate-sheet) > :not(:has(.bousla-certificate-sheet)) {
+    display: none !important;
   }
   .bousla-certificate-sheet {
+    display: block;
     width: 100%;
     height: 188mm;
-    box-sizing: border-box;
-    margin: 0 !important;
-    padding: 12mm;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    object-fit: contain;
   }
 }
 
@@ -325,4 +331,11 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+html.motion-paused { scroll-behavior: auto; }
+.motion-paused *, .motion-paused *::before, .motion-paused *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }

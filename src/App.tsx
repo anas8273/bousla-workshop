@@ -1,3 +1,4 @@
+import { useMotionPaused } from './lib/motionPreference';
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
@@ -41,8 +42,13 @@ class RouteErrorBoundary extends React.Component<React.PropsWithChildren, { fail
 }
 
 export const App: React.FC = () => {
+  const paused = useMotionPaused();
+  React.useEffect(() => {
+    document.documentElement.classList.toggle('motion-paused', paused);
+    return () => document.documentElement.classList.remove('motion-paused');
+  }, [paused]);
   return (
-    <MotionConfig reducedMotion="user"><RouteErrorBoundary><BrowserRouter>
+    <MotionConfig reducedMotion={paused ? 'always' : 'user'}><RouteErrorBoundary><BrowserRouter>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />

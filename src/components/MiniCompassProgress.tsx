@@ -166,7 +166,7 @@ export const MiniCompassProgress: React.FC<MiniCompassProgressProps> = ({
               {STAGE_ORDER.map((stage, idx) => {
                 const isCurrent = stage === currentStage;
                 const isDone = completedStages.includes(stage);
-                const canClick = Boolean(onNavigate) && (!liveStage || idx <= STAGE_ORDER.indexOf(liveStage));
+                const canClick = Boolean(onNavigate) && (!liveStage || idx <= STAGE_ORDER.indexOf(liveStage) || (stage === 'certificate' && isDone));
                 return (
                   <button
                     key={stage}

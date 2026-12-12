@@ -1,3 +1,5 @@
+import { CertificateListDownload } from '../components/CertificateListDownload';
+import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -53,6 +55,7 @@ export const PresenterDashboard: React.FC = () => {
   const requestId = useRef(0);
   const [updatingSession, setUpdatingSession] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [viewCert, setViewCert] = useState('');
   const [csvDelimiter, setCsvDelimiter] = useState<'comma' | 'semicolon'>('comma');
   const [confirmAttendance, setConfirmAttendance] = useState(false);
   const [certificateBusy, setCertificateBusy] = useState(false);
@@ -1482,6 +1485,7 @@ ${shareUrl}
             <div className="studio-card rounded-3xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-base font-bold text-[#0F1D4A]">حالة الشهادات</h3>
+                <CertificateListDownload school={school} roster={roster} delimiter={csvDelimiter} />
                 {futureDate && <p className="text-xs font-semibold text-amber-900">يتاح الإصدار في تاريخ انعقاد الورشة بتوقيت الرياض.</p>}
                 {needsDate && <button type="button" onClick={() => setTab('settings')} className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">أضيفي تاريخ انعقاد الورشة لتفعيل الإصدار</button>}
                 {confirmedWithoutCertCount > 0 && (
@@ -1520,16 +1524,22 @@ ${shareUrl}
                     <div className="flex flex-wrap items-center gap-2">
                       {p.certificate ? (
                         <>
+                          <button type="button" aria-expanded={viewCert === p.certificate.id}
+                            className="rounded-xl bg-teal-700 px-3 py-2 text-sm font-bold text-white"
+                            onClick={() => setViewCert(viewCert === p.certificate.id ? '' : p.certificate.id)}>
+                            {viewCert === p.certificate.id ? 'إغلاق الشهادة' : 'عرض وتنزيل'}
+                          </button>
                           <Link
                             to={`/verify/${p.certificate.verify_code}`}
                             target="_blank"
                             className="rounded-xl border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-[#F0FDFA]"
                           >
-                            معاينة التحقق QR
+                            فتح التحقق
                           </Link>
                           <button
                             type="button"
                             onClick={async () => {
+                              if (!window.confirm(`سيُلغى الرقم ${p.certificate.verify_code} وتصدر شهادة جديدة باسم ${p.display_name}. هل تريدين إعادة الإصدار؟`)) return;
                               setActionError('');
                               try {
                                 setCertificateBusy(true);
@@ -1572,6 +1582,11 @@ ${shareUrl}
                         </button>
                       )}
                     </div>
+                    {p.certificate && viewCert === p.certificate.id && (
+                      <div className="w-full">
+                        <IssuedCertificate school={school} certificate={p.certificate}/>
+                      </div>
+                    )}
                   </div>
                 ))
               )}

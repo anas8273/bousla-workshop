@@ -1,3 +1,4 @@
+import { motionPaused } from '../lib/motionPreference';
 import React, { useEffect, useRef } from 'react';
 import type { WorkshopStage } from '../../shared/types';
 
@@ -27,7 +28,7 @@ export const AmbientStageBg: React.FC<AmbientStageBgProps> = ({ stage = 'warmup'
     if (!canvas) return;
     const prefersReduced =
       typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
+    if (prefersReduced || motionPaused()) return;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
