@@ -1,0 +1,29 @@
+.landing-guide {
+  display: contents;
+}
+
+@media (max-width: 1279px) {
+  .landing-guide > .fixed {
+    position: static;
+  }
+
+  .landing-guide [role="dialog"] {
+    position: fixed;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    inset-inline-end: max(1rem, env(safe-area-inset-left));
+    margin: 0;
+    z-index: 50;
+  }
+}
+
+@media (min-width: 1280px) and (max-width: 1479px) {
+  .landing-guide > .fixed > button {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+
+  .landing-guide > .fixed > button > span {
+    display: none;
+  }
+}

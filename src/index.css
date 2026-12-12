@@ -1,0 +1,328 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
+
+@layer base {
+  :root {
+    --bg-pearl: #f5f9ff;
+    --bg-sky: #e9f2ff;
+    --surface: #ffffff;
+    --ink: #0f1d4a;
+    --ink-muted: #4b5d8a;
+    --cobalt: #2553eb;
+    --teal: #0d9488;
+    --gold: #d97706;
+    --border-soft: #d7e3f4;
+  }
+
+  html {
+    font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    scroll-behavior: smooth;
+    background-color: #f5f9ff;
+    color: #0f1d4a;
+  }
+
+  body {
+    background:
+      radial-gradient(920px 540px at 12% 8%, rgba(37, 83, 235, 0.11), transparent 60%),
+      radial-gradient(820px 520px at 88% 12%, rgba(13, 148, 136, 0.11), transparent 60%),
+      radial-gradient(640px 420px at 50% 96%, rgba(245, 158, 11, 0.08), transparent 60%),
+      linear-gradient(180deg, #f7faff 0%, #edf4ff 52%, #f8fbff 100%);
+    color: #0f1d4a;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+}
+
+@layer components {
+  .bousla-primary {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 py-2.5 font-bold text-white;
+    background: linear-gradient(to left, #2553eb, #087e77);
+    box-shadow: 0 5px 16px -6px rgb(37 83 235 / 40%);
+  }
+
+  .bousla-primary:enabled:hover {
+    box-shadow: 0 6px 18px -5px rgb(37 83 235 / 50%);
+  }
+
+  .bousla-primary:disabled {
+    cursor: not-allowed;
+    color: #536481;
+    background: #e3eaf4;
+    box-shadow: inset 0 0 0 1px #c5d2e3;
+  }
+
+  .bousla-toolbar-control {
+    @apply inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/90 bg-white/95 px-3 text-xs font-bold text-[#0f1d4a] shadow-sm backdrop-blur-xl;
+  }
+
+  .bousla-toolbar-control:hover {
+    @apply border-[#2553eb]/50 text-[#2553eb];
+  }
+}
+
+/* Sunlit Frosted Pearl Sculpted Glass Card */
+.studio-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 251, 255, 0.92) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(203, 219, 244, 0.9);
+  box-shadow:
+    0 20px 44px -18px rgba(15, 29, 74, 0.14),
+    0 6px 18px -6px rgba(37, 83, 235, 0.08),
+    0 1px 3px rgba(15, 29, 74, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(217, 119, 6, 0.05);
+  color: #0f1d4a;
+}
+
+.studio-card-hover {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
+}
+
+.studio-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: rgba(37, 83, 235, 0.45);
+  box-shadow:
+    0 24px 50px -16px rgba(37, 83, 235, 0.2),
+    0 8px 20px -6px rgba(13, 148, 136, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* Crisp Sunlit Form Inputs */
+.luxury-input {
+  background: #f8fbff;
+  border: 1.5px solid #d7e3f4;
+  color: #0f1d4a;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.luxury-input::placeholder {
+  color: #526591;
+  opacity: 1;
+}
+
+.luxury-input:focus {
+  background: #ffffff;
+  border-color: #2553eb;
+  box-shadow: 0 0 0 3px rgba(37, 83, 235, 0.14);
+  outline: none;
+}
+
+/* 3D Flip Card Utility */
+.perspective-1000 {
+  perspective: 1000px;
+}
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+}
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.energy-arc {
+  stroke-dasharray: 6 8;
+  animation: dashFlow 2.2s linear infinite;
+}
+
+@keyframes shockwaveRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+}
+
+.animate-shockwave {
+  animation: shockwaveRing 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .energy-arc,
+  .animate-shockwave {
+    animation: none;
+  }
+}
+
+.print-sheet {
+  background: #ffffff !important;
+  color: #0f1d4a !important;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f1d4a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+  }
+}
+
+/* Live audio waveform & sunlit CTA shimmer (respects prefers-reduced-motion) */
+@keyframes bousla-wave {
+  0%, 100% {
+    transform: scaleY(0.45);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scaleY(1.15);
+    opacity: 1;
+  }
+}
+
+.bousla-wave-bar {
+  transform-origin: bottom center;
+  animation: bousla-wave 0.75s ease-in-out infinite;
+}
+
+@keyframes bousla-shimmer {
+  0% {
+    transform: translateX(120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(-220%) skewX(-18deg);
+  }
+}
+
+.bousla-shimmer-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: bousla-shimmer 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bousla-wave-bar,
+  .bousla-shimmer-btn::after {
+    animation: none;
+  }
+}
+
+/* Spatial motion: Ken Burns scene drift, floating orbs, astrolabe rings */
+@keyframes bousla-ken-burns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.bousla-ken-burns {
+  animation: bousla-ken-burns 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes bousla-orb-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-24px, 18px, 0) scale(1.08);
+  }
+}
+
+.bousla-orb-float {
+  animation: bousla-orb-float 16s ease-in-out infinite;
+}
+
+.bousla-orb-float-rev {
+  animation: bousla-orb-float 19s ease-in-out infinite reverse;
+}
+
+@keyframes bousla-orbit-slow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.bousla-orbit-slow {
+  transform-origin: center center;
+  animation: bousla-orbit-slow 90s linear infinite;
+}
+
+.bousla-ring-spin {
+  animation: bousla-orbit-slow 24s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bousla-ken-burns,
+  .bousla-orb-float,
+  .bousla-orb-float-rev,
+  .bousla-orbit-slow,
+  .bousla-ring-spin {
+    animation: none;
+  }
+}
+
+
+:focus-visible {
+  outline: 3px solid #2757b8;
+  outline-offset: 3px;
+}
+
+@page workshop-certificate {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  body:has(.bousla-certificate-sheet) {
+    page: workshop-certificate;
+  }
+  #root :is(div, main):has(.bousla-certificate-sheet) {
+    min-height: 0;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+  }
+  .bousla-certificate-sheet {
+    width: 100%;
+    height: 188mm;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding: 12mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
