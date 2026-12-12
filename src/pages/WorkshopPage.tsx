@@ -1,4 +1,4 @@
-import { durationLabel } from '../lib/durationLabel';
+import { durationLabel } from '../../shared/durationLabel';
 import { ACTIVITY_STAGES, firstIncomplete, getCompletedStages, hasPreviousFiles, resumeStage } from '../../shared/workshopProgress';
 import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useLayoutEffect, useEffect, useState, useCallback, useRef } from 'react';
@@ -212,7 +212,14 @@ export const WorkshopPage: React.FC = () => {
     };
     if (stage === 'certificate' || previousFileId) void refresh();
     const timer = setInterval(refresh, 6000);
-    return () => { cancelled = true; clearInterval(timer); };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
   }, [bundle?.participant.id, stage, showToast, previousFileId]);
 
   const handleJoin = async (e: React.FormEvent) => {

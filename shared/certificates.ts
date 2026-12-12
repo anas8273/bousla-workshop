@@ -56,3 +56,29 @@ export function certificateList(
   if (rows.length === 1) return null;
   return '\uFEFF' + rows.map((row) => row.map(sanitizeCsvCell).join(separator)).join('\r\n') + '\r\n';
 }
+
+export interface CertificateRow {
+  id: string;
+  display_name: string;
+  certificate: CertificateRecord | null;
+  attendance_status: 'confirmed' | 'absent' | 'pending';
+  workshop_complete: number;
+  has_certificate_history: boolean;
+}
+
+export function certificateGroup(row: CertificateRow) {
+  if (row.certificate?.status === 'active') return 'active';
+  if (row.has_certificate_history) return 'withdrawn';
+  if (row.attendance_status === 'absent') return 'absent';
+  if (!row.workshop_complete) return 'incomplete';
+  return row.attendance_status === 'pending' ? 'pending' : 'confirmed';
+}
+
+export function sessionDiffers(school: SchoolConfig, rows: CertificateRow[]) {
+  return rows.some(({ id, certificate: cert }) => {
+    if (!cert || cert.status !== 'active' || cert.participant_id !== id || cert.school_id !== school.id) return false;
+    const previous = cert.session_snapshot;
+    return (previous?.duration_minutes != null && previous.duration_minutes !== school.duration_minutes) ||
+      (previous?.session_date != null && previous.session_date !== school.session_date);
+  });
+}

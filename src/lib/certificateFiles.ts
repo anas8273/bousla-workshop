@@ -1,4 +1,4 @@
-import { durationLabel } from './durationLabel';
+import { durationLabel } from '../../shared/durationLabel';
 import QRCode from 'qrcode';
 import type { CertificateData } from '../../shared/certificates';
 
@@ -85,7 +85,7 @@ function draw(ctx: CanvasRenderingContext2D, data: CertificateData) {
   text('لحضورها الورشة التفاعلية', 889, 47, muted, mid, 1500, 400);
   text('«' + data.title + '»', 986, 59);
   text(
-    [data.sessionDate, `المدة المخططة ${durationLabel(data.minutes)}`].filter(Boolean).join('     •     '),
+    [data.sessionDate, `مدة الورشة ${durationLabel(data.minutes)}`].filter(Boolean).join('     •     '),
     1082,
     41,
     muted,

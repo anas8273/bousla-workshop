@@ -1,5 +1,6 @@
 import { firstIncomplete } from '../shared/workshopProgress';
-import { validDate, certificateDateError } from '../shared/certificates';
+import { durationLabel } from '../shared/durationLabel';
+import { validDate, certificateDateError, certificateList } from '../shared/certificates';
 import { Hono } from 'hono';
 import { sign, verify, verifyWithJwks } from 'hono/jwt';
 import { bodyLimit } from 'hono/body-limit';
@@ -361,12 +362,12 @@ async function buildParticipantBundle(db: D1Database, token: string) {
 
   const [assessmentsRes, productsRes, cert, satisfaction, followup, window] = await Promise.all([
     db
-      .prepare('SELECT * FROM assessments WHERE participant_id = ? ORDER BY submitted_at ASC')
-      .bind(participant.id)
+      .prepare('SELECT * FROM assessments WHERE participant_id = ? AND school_id = ? ORDER BY submitted_at ASC')
+      .bind(participant.id, school.id)
       .all<AssessmentRecord>(),
     db
-      .prepare('SELECT * FROM station_products WHERE participant_id = ?')
-      .bind(participant.id)
+      .prepare('SELECT * FROM station_products WHERE participant_id = ? AND school_id = ?')
+      .bind(participant.id, school.id)
       .all<StationProductRecord>(),
     db
       .prepare("SELECT * FROM certificates WHERE participant_id = ? AND school_id = ? ORDER BY (status = 'active') DESC, version DESC LIMIT 1")
@@ -393,6 +394,7 @@ async function buildParticipantBundle(db: D1Database, token: string) {
   const acceptedFollowup = window && submittedOn >= window.available_on ? followup : null;
   return {
     school: sanitizePublicSchool(school),
+    serverTimeMs: Date.now(),
     participant,
     assessments: assessmentsRes.results || [],
     products: productsMap,
@@ -864,16 +866,19 @@ function newIssueError(school: SchoolConfig) {
     : certificateDateError(school);
 }
 
-function issueCertificate(db: D1Database, participantId: string, schoolId: string, onlyFirst: boolean, replacement?: { code: string; sourceId: string }) {
+function issueCertificate(db: D1Database, participantId: string, schoolId: string, onlyFirst: boolean, replacement?: { code: string; sourceId: string; nextId: string }) {
   return db.prepare(`INSERT INTO certificates (id, participant_id, school_id, verify_code, recipient_name, version, status, snapshot_json)
     SELECT ?1, p.id, p.school_id, ?2, p.display_name,
       1 + COALESCE((SELECT MAX(version) FROM certificates WHERE participant_id = p.id), 0), 'active',
       (SELECT snapshot_json FROM certificates WHERE id = ?6 AND participant_id = p.id AND school_id = p.school_id)
     FROM participants p WHERE p.id = ?3 AND p.school_id = ?4 AND p.attendance_status = 'confirmed'
-      AND (?6 IS NOT NULL OR (${completedSql}))
+      AND ((?6 IS NULL AND (${completedSql})) OR EXISTS (
+        SELECT 1 FROM certificates old WHERE old.id = ?6 AND old.participant_id = p.id
+          AND old.school_id = p.school_id AND old.status = 'revoked' AND old.revoke_reason = ?1
+      ))
       AND NOT EXISTS (SELECT 1 FROM certificates WHERE participant_id = p.id AND (?5 = 1 OR status = 'active'))
     ON CONFLICT(participant_id) WHERE status = 'active' DO NOTHING`)
-    .bind(crypto.randomUUID(), replacement?.code ?? randomVerifyCode(), participantId, schoolId, onlyFirst ? 1 : 0, replacement?.sourceId ?? null);
+    .bind(replacement?.nextId ?? crypto.randomUUID(), replacement?.code ?? randomVerifyCode(), participantId, schoolId, onlyFirst ? 1 : 0, replacement?.sourceId ?? null);
 }
 
 // Participant: request/issue attendance certificate (idempotent, respects school cert_policy)
@@ -921,7 +926,7 @@ app.post('/api/participant/:token/certificate', async (c) => {
   return c.json({ certificate: updated.certificate, bundle: updated }, 201);
 });
 
-// Public QR verification// Public QR verification endpoint — supports both attendance certificates & facilitator execution proofs (strictly NO scores or private answers!)
+// Public QR verification endpoint — supports both attendance certificates & facilitator execution proofs (strictly NO scores or private answers!)
 app.get('/api/verify/:code', async (c) => {
   const code = c.req.param('code').trim().toUpperCase();
   const row = await c.env.DB.prepare(
@@ -1425,7 +1430,7 @@ app.post('/api/presenter/:slug/bulk-certificates', async (c) => {
   return c.json({ ok: true, issuedCount: result.meta.changes });
 });
 
-// Presenter: revoke// Presenter: revoke (and optionally reissue) an attendance certificate
+// Presenter: revoke (and optionally reissue) an attendance certificate
 app.post('/api/presenter/:slug/certificates/:certId/revoke', async (c) => {
   const auth = await requirePresenterAuth(c.env, c.req.param('slug'), c.req.header('x-presenter-pin'));
   if ('error' in auth) return c.json({ error: auth.error }, auth.status);
@@ -1443,11 +1448,20 @@ app.post('/api/presenter/:slug/certificates/:certId/revoke', async (c) => {
 
   if (cert.status !== 'active') return c.json({ error: 'تم إلغاء هذه النسخة من قبل.' }, 409);
   const reissuedCode = body.reissue ? randomVerifyCode() : null;
-  const withdraw = c.env.DB.prepare("UPDATE certificates SET status = 'revoked', revoke_reason = ? WHERE id = ? AND school_id = ? AND status = 'active'")
-    .bind(reason, cert.id, school.id);
-  const changed = await c.env.DB.batch([withdraw, ...(reissuedCode
-    ? [issueCertificate(c.env.DB, cert.participant_id, school.id, false, { code: reissuedCode, sourceId: cert.id })]
-    : [])]);
+  // The marker is private to this atomic batch. A stale replacement must not undo a
+  // concurrent withdrawal or leave the old certificate revoked if insertion is skipped.
+  const nextId = crypto.randomUUID();
+  const withdraw = c.env.DB.prepare(`UPDATE certificates SET status = 'revoked', revoke_reason = ?
+    WHERE id = ? AND school_id = ? AND status = 'active'`)
+    .bind(reissuedCode ? nextId : reason, cert.id, school.id);
+  const changed = await c.env.DB.batch([withdraw, ...(reissuedCode ? [
+    issueCertificate(c.env.DB, cert.participant_id, school.id, false, { code: reissuedCode, sourceId: cert.id, nextId }),
+    c.env.DB.prepare(`UPDATE certificates SET
+      status = CASE WHEN EXISTS (SELECT 1 FROM certificates WHERE id = ?1) THEN 'revoked' ELSE 'active' END,
+      revoke_reason = CASE WHEN EXISTS (SELECT 1 FROM certificates WHERE id = ?1) THEN ?2 ELSE ?3 END
+      WHERE id = ?4 AND school_id = ?5 AND revoke_reason = ?1`)
+      .bind(nextId, reason, cert.revoke_reason ?? '', cert.id, school.id),
+  ] : [])]);
   if (!changed[0].meta.changes || (reissuedCode && !changed[1]?.meta.changes)) {
     return c.json({ error: 'تغيّرت حالة الشهادة. حدّثي السجل وراجعي اعتماد الحضور.' }, 409);
   }
@@ -1522,6 +1536,22 @@ app.get('/api/presenter/:slug/export.csv', async (c) => {
   if ('error' in auth) return c.json({ error: auth.error }, auth.status);
   const { school } = auth;
 
+  if (c.req.query('scope') === 'certificates') {
+    const records = await c.env.DB.prepare(`SELECT ct.* FROM certificates ct
+      JOIN participants p ON p.id = ct.participant_id AND p.school_id = ct.school_id
+      WHERE ct.school_id = ? AND ct.status = 'active'
+      ORDER BY ct.issued_at DESC, ct.id`).bind(school.id).all<CertificateRecord>();
+    const rows = records.results.map(row => ({ id: row.participant_id, certificate: withSnapshot(row) }));
+    const csv = certificateList(school, rows, new URL(c.req.url).origin,
+      c.req.query('delimiter') === 'semicolon' ? ';' : ',');
+    if (!csv) return c.json({ error: 'لا توجد شهادات سارية في هذه المدرسة حتى الآن.' }, 404);
+    return new Response(csv, { headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="bousla-${school.slug}-certificates.csv"`,
+      'Cache-Control': 'no-store',
+      'X-Bousla-Export': 'certificates',
+    } });
+  }
   const [participantsRes, assessmentsRes, certsRes, satRes] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM participants WHERE school_id = ? ORDER BY created_at ASC')
       .bind(school.id)
@@ -1881,7 +1911,7 @@ app.get('/s/:slug', async (c) => {
     ? `${school.workshop_title} — ${school.school_name}`
     : 'البوصلة التربوية: أسرار إدارة الوقت والصف';
   const ogDesc = school
-    ? `ورشة تفاعلية قصيرة (${school.duration_minutes} دقيقة) • ${school.presenter_role}: أ. ${school.presenter_name} • تتضمن قياس الأثر، بوصلة حصتي، وشهادة حضور بـ QR.`
+    ? `ورشة تفاعلية قصيرة (${durationLabel(school.duration_minutes)}) • ${school.presenter_role}: أ. ${school.presenter_name} • تتضمن قياس الأثر، بوصلة حصتي، وشهادة حضور بـ QR.`
     : 'ورشة تفاعلية قصيرة للمعلمات تتضمن قياس الأثر وشهادة حضور بـ QR.';
 
   html = html

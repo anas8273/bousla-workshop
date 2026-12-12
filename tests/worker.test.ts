@@ -438,4 +438,82 @@ describe('Workshop API on a fresh migrated database', () => {
     const realRes = await call('presenter/taif-21/demo-session', 'POST');
     expect(realRes.status).toBe(403);
   });
+  it('exports current active numbers only, rechecks the presenter, and never substitutes a private report', async () => {
+    const a = await join();
+    const b = await join('demo');
+    for (const row of [a,b]) await complete(row.path);
+    await call(presenter + 'participants/' + a.id, 'PATCH', { attendanceStatus: 'confirmed' }, pin);
+    const list = presenter + 'export.csv?scope=certificates&delimiter=semicolon';
+    const download = () => call(list, 'GET', undefined, pin);
+    expect((await call(list)).status).toBe(401);
+    expect((await download()).status).toBe(404);
+    const first = (await (await call(a.path + '/certificate', 'POST')).json() as any).certificate;
+    const external = (await (await call(b.path + '/certificate', 'POST')).json() as any).certificate;
+    const response = await download();
+    expect(response.headers.get('X-Bousla-Export')).toBe('certificates');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const file = await response.text();
+    expect(file).toContain('"اسم المشاركة";"رقم الشهادة";"تاريخ الورشة"');
+    expect(file).toContain('/verify/' + first.verify_code);
+    expect(file).not.toContain(external.verify_code);
+    expect(file).not.toContain(a.path.split('/')[1]);
+    expect(file).not.toMatch(/درجة|القبلي|البعدي|resume|تقييم/);
+    await call(a.path + '/profile', 'PATCH', {displayName:'اسم مصحح'});
+    const updated = await (await download()).text();
+    expect(updated).not.toContain(first.verify_code);
+    expect(updated).toContain('اسم مصحح');
+    await call(presenter + 'participants/' + a.id, 'PATCH', { attendanceStatus: 'pending' }, pin);
+    expect((await download()).status).toBe(404);
+  });
+  it('never loses an existing number when replacement cannot proceed on a historical pending record', async () => {
+    const row = await join();
+    sqlite.prepare(`INSERT INTO certificates (id, participant_id, school_id, verify_code, recipient_name)
+      VALUES ('past-pending', ?, 'school-taif-21', 'BSL-OLD', 'اسم سابق')`).run(row.id);
+    const result = await call(presenter + 'certificates/past-pending/revoke','POST',{reissue:true},pin);
+    expect(result.status).toBe(409);
+    const existing = (await (await call(row.path)).json() as any).certificate;
+    expect(existing).toMatchObject({verify_code:'BSL-OLD',status:'active',revoke_reason:''});
+    expect(sqlite.prepare('SELECT count(*) AS n FROM certificates').get()?.n).toBe(1);
+  });
+  it('honours attendance confirmed after completion, without duplicate issue or a page-specific clock', async () => {
+    const {id,path} = await join();
+    await complete(path);
+    const active = async () => (await (await call(path)).json() as any);
+    const waiting = await active();
+    expect(waiting.serverTimeMs).toBeGreaterThan(0);
+    expect(resumeStage(waiting)).toBe('certificate');
+    expect(waiting.certificate).toBeNull();
+    expect((await call(path + '/certificate','POST')).status).toBe(403);
+    await call(presenter + 'participants/' + id,'PATCH',{ attendanceStatus:'confirmed' },pin);
+    expect((await active()).participant.attendance_status).toBe('confirmed');
+    const issue = await call(path + '/certificate','POST');
+    const {certificate} = await issue.json() as any;
+    expect(certificate.session_snapshot.duration_minutes).toBe(45);
+    expect((await active()).certificate.verify_code).toBe(certificate.verify_code);
+    expect((await call(path + '/certificate','POST')).status).toBe(200);
+    expect(sqlite.prepare('SELECT count(*) AS n FROM certificates').get()?.n).toBe(1);
+  });
+  it('saves Arabic durations strictly, rejects empty or impossible replacements, and preserves prior session details', async () => {
+    const settings = (data: unknown) => call(presenter + 'settings','PATCH',data,pin);
+    expect((await settings({duration_minutes:'٤٠'})).status).toBe(200);
+    for (const raw of ['', '٠', '٢٤١', '30.5']) expect((await settings({duration_minutes:raw})).status).toBe(400);
+    expect((await settings({session_date:'2026-02-30'})).status).toBe(400);
+    const school = (await (await call('schools/taif-21')).json() as any).school;
+    expect(school).toMatchObject({duration_minutes:40,session_date:'2026-12-01'});
+  });
+  it('ignores unrelated saved activity from another school in both UI progress and issuance',async () => {
+    const {path,id} = await join();
+    await complete(path);
+    await call(presenter + 'participants/' + id,'PATCH',{attendanceStatus:'confirmed'},pin);
+    sqlite.prepare(`UPDATE station_products SET school_id=(SELECT id FROM schools WHERE slug='demo')
+      WHERE participant_id=? AND station_key='time'`).run(id);
+    sqlite.prepare(`UPDATE assessments SET school_id=(SELECT id FROM schools WHERE slug='demo')
+      WHERE participant_id=? AND attempt_type='post'`).run(id);
+    const progress = getCompletedStages(await (await call(path)).json() as any);
+    expect(progress).toHaveLength(6);
+    expect(progress).not.toContain('time');
+    expect(progress).not.toContain('post');
+    expect((await call(path+'/certificate','POST')).status).toBe(409);
+  });
+
 });

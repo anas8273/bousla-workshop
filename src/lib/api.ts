@@ -282,8 +282,10 @@ export const api = {
     );
   },
 
-  async exportPresenterCsv(slug: string, pin: string, delimiter: 'comma' | 'semicolon' = 'comma') {
-    const query = delimiter === 'semicolon' ? '?delimiter=semicolon' : '';
+  async exportPresenterCsv(slug: string, pin: string, delimiter: 'comma' | 'semicolon' = 'comma',
+    scope: 'report' | 'certificates' = 'report') {
+    const query = scope === 'certificates' ? `?scope=certificates&delimiter=${delimiter}`
+      : delimiter === 'semicolon' ? '?delimiter=semicolon' : '';
     const res = await fetch(`/api/presenter/${encodeURIComponent(slug)}/export.csv${query}`, {
       headers: { 'x-presenter-pin': pin },
       cache: 'no-store',
@@ -291,6 +293,9 @@ export const api = {
     if (!res.ok) {
       const body = await res.json().catch(() => ({})) as { error?: string };
       throw new Error(body.error || 'تعذر تنزيل سجل الجلسة.');
+    }
+    if (scope === 'certificates' && res.headers.get('X-Bousla-Export') !== 'certificates') {
+      throw new Error('تعذّر تأكيد نوع الكشف. حدّثي الصفحة وحاولي مجددًا.');
     }
     return res.blob();
   },

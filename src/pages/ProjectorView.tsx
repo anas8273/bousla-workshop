@@ -3,7 +3,8 @@ import { useParams, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Download, Printer, Users } from 'lucide-react';
 import { api } from '../lib/api';
-import { STAGE_META, STAGE_ORDER, WARMUP_CHALLENGES } from '../../shared/workshopContent';
+import { ACTIVITY_STAGES } from '../../shared/workshopProgress';
+import { STAGE_META, WARMUP_CHALLENGES } from '../../shared/workshopContent';
 import type { WorkshopStage } from '../../shared/types';
 
 const prompts: Record<WorkshopStage, string> = {
@@ -15,7 +16,7 @@ const prompts: Record<WorkshopStage, string> = {
   classroom: 'تخيّلي الانتقال إلى العمل الجماعي. ما أول عبارة ستقولينها؟ وما الخطوات الثلاث التي ستتبعها الطالبات؟',
   post: 'أجيبي عن الأسئلة الأربعة على هاتفك، ثم راجعي تفسير إجاباتك.',
   week_plan: 'حددي ممارسة واحدة ستجربينها خلال الأسبوع، وموعد تنفيذها، والدليل الذي ستجمعينه.',
-  certificate: 'راجعي اسمك ومخرجاتك على هاتفك، ثم احفظي بوصلة حصتك واطّلعي على حالة شهادة الحضور.',
+  certificate: 'أكملي الخطوات الثماني على هاتفك واحفظي خطة الأسبوع. ستجدين حالة شهادتك في ختام الورشة.',
 };
 
 export const ProjectorView: React.FC = () => {
@@ -92,7 +93,7 @@ export const ProjectorView: React.FC = () => {
       {loadError && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-semibold text-amber-900">انقطع التحديث. نعرض آخر بيانات متاحة ونحاول الاتصال مجددًا.</p>}
       <main className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.4fr)]">
         <section className="studio-card min-w-0 rounded-3xl p-5 sm:p-8 lg:p-10" aria-labelledby="projector-stage">
-          <p className="text-sm font-bold text-[#08746C]">المرحلة {STAGE_ORDER.indexOf(stage) + 1} من {STAGE_ORDER.length} • {school.mode === 'live' ? 'جلسة موجهة' : 'تفاعل مفتوح'}</p>
+          <p className="text-sm font-bold text-[#08746C]">{stage === 'certificate' ? 'ختام الورشة' : `الخطوة ${ACTIVITY_STAGES.indexOf(stage) + 1} من ${ACTIVITY_STAGES.length}`} • {school.mode === 'live' ? 'جلسة موجهة' : 'تفاعل مفتوح'}</p>
           <h2 id="projector-stage" className="mt-3 text-3xl font-bold sm:text-5xl">{meta.title}</h2>
           <p className="my-6 max-w-[34em] text-xl leading-relaxed text-[#253B68] sm:text-3xl sm:leading-relaxed">{prompts[stage]}</p>
           {stage === 'warmup' && votes > 0 && (

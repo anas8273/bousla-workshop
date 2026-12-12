@@ -106,6 +106,7 @@ export interface WeeklyFollowupRecord {
 }
 
 export interface ParticipantBundle {
+  serverTimeMs?: number;
   school: SchoolConfig;
   participant: ParticipantRecord;
   assessments: AssessmentRecord[];

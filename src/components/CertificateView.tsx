@@ -44,7 +44,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
     ? 'أُلغيت النسخة السابقة. راجعي المدرّبة لإعادة الإصدار.'
     : bundle.school.cert_policy === 'manual'
     ? confirmed ? 'اعتمدت المدرّبة حضورك. ستظهر الشهادة هنا عند إصدارها.' : 'بانتظار اعتماد حضورك وإصدار الشهادة من المدرّبة.'
-    : confirmed || bundle.school.is_demo ? certificateDateError(bundle.school)
+    : confirmed || bundle.school.is_demo ? certificateDateError(bundle.school, bundle.serverTimeMs)
     : 'اكتملت خطواتك. ستظهر الشهادة هنا بعد اعتماد حضورك من المدرّبة.';
   useEffect(() => {
     setNameInput(bundle.participant.display_name);
@@ -83,7 +83,11 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
   // The participant may keep this page open while the trainer confirms attendance.
   // Request once on eligibility, including after polling. Never retry a withdrawal in a loop.
   useEffect(() => {
-    if (cert || certificateWait || editingName || requested.current === bundle.participant.id) return;
+    if (cert || certificateWait) {
+      requested.current = '';
+      return;
+    }
+    if (editingName || requested.current === bundle.participant.id) return;
     void handleIssue();
   }, [cert, certificateWait, editingName, bundle.participant.id]);
 

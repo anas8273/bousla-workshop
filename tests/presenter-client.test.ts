@@ -31,4 +31,18 @@ describe('presenter requests', () => {
     expect(new Headers(init?.headers).get('x-presenter-pin')).toBe('fixture-code');
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(content);
   });
+  it('keeps the normal report URL and refuses a full report on a certificate-only request', async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('full'))
+      .mockResolvedValueOnce(new Response('private report'))
+      .mockResolvedValueOnce(new Response('numbers', { headers: { 'X-Bousla-Export':'certificates' } }));
+    vi.stubGlobal('fetch',send);
+    await api.exportPresenterCsv('one', 'fixture', 'semicolon');
+    expect(send.mock.calls[0][0]).toBe('/api/presenter/one/export.csv?delimiter=semicolon');
+    const request = () => api.exportPresenterCsv('one', 'fixture', 'comma', 'certificates');
+    await expect(request()).rejects.toThrow('نوع الكشف');
+    expect(await (await request()).text()).toBe('numbers');
+    expect(send.mock.calls[2][0]).toBe('/api/presenter/one/export.csv?scope=certificates&delimiter=comma');
+    expect(new Headers(send.mock.calls[2][1]?.headers).get('x-presenter-pin')).toBe('fixture');
+  });
 });

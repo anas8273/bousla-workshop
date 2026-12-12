@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { certificateData, certificateDateError, certificateList } from '../shared/certificates';
+import { sessionDiffers, certificateGroup, type CertificateRow, certificateData, certificateDateError, certificateList } from '../shared/certificates';
 import type { SchoolConfig, CertificateRecord } from '../shared/types';
 import { preparePdf } from '../src/lib/certificateFiles';
 import { PDFDocument } from 'pdf-lib';
@@ -84,5 +84,21 @@ describe('certificate downloads', () => {
     expect(pdf.getPage(0).getHeight()).toBeCloseTo(595.28, 0);
     expect(pdf.getPage(0).node.Annots()?.size()).toBe(1);
     expect(pdf.getTitle()).toContain(certificate.verify_code);
+  });
+  it('classifies the roster without counting a withdrawn or existing certificate as a new one', () => {
+    const p: CertificateRow = {id:'p',display_name:'تجربة',workshop_complete:1,attendance_status:'pending',certificate:null,has_certificate_history:false};
+    expect(certificateGroup(p)).toBe('pending');
+    expect(certificateGroup({...p,attendance_status:'confirmed'})).toBe('confirmed');
+    expect(certificateGroup({...p,attendance_status:'absent'})).toBe('absent');
+    expect(certificateGroup({...p,workshop_complete:0})).toBe('incomplete');
+    expect(certificateGroup({...p,has_certificate_history:true})).toBe('withdrawn');
+    expect(certificateGroup({...p,certificate,has_certificate_history:true,workshop_complete:0})).toBe('active');
+  });
+  it('warns only on a genuine discrepancy within the current school, even for a blank historical date', () => {
+    const row: CertificateRow = {id:'p', display_name:'تجربة', attendance_status:'confirmed',workshop_complete:0,has_certificate_history:true,certificate};
+    expect(sessionDiffers(school,[row])).toBe(true);
+    expect(sessionDiffers(school,[{...row,certificate:{...certificate,session_snapshot:{session_date:''}}}])).toBe(true);
+    expect(sessionDiffers(school,[{...row,certificate:{...certificate,school_id:'beta'}}])).toBe(false);
+    expect(sessionDiffers(school,[{...row,certificate:{...certificate,session_snapshot:school}}])).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { durationLabel } from '../lib/durationLabel';
+import { durationLabel } from '../../shared/durationLabel';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';

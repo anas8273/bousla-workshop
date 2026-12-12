@@ -1,36 +1,55 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import { certificateList } from '../../shared/certificates';
-import type { CertificateRecord, SchoolConfig } from '../../shared/types';
+import { api } from '../lib/api';
 
 type Props = {
-  school: SchoolConfig;
-  roster: { id: string; certificate: CertificateRecord | null }[];
+  slug: string;
+  pin: string;
   delimiter: 'comma' | 'semicolon';
 };
 
-// Uses only the presenter's authenticated roster, with no extra network or new public export route.
-export function CertificateListDownload({ school, roster, delimiter }: Props) {
-  const csv = certificateList(school, roster, window.location.origin, delimiter === 'comma' ? ',' : ';');
-  const [file, setFile] = useState<{ csv: string; href: string }>();
+// Authenticate again on click, including after the presenter left the tab open.
+// Never fall back to the full session report, which contains private results.
+export function CertificateListDownload({ slug, pin, delimiter }: Props) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const revision = useRef(0);
   useEffect(() => {
-    if (!csv) {
-      setFile(undefined);
-      return;
+    setPending(false);
+    setError('');
+    return () => { revision.current++; };
+  }, [slug, pin, delimiter]);
+
+  async function download() {
+    if (pending) return;
+    const current = ++revision.current;
+    setPending(true);
+    setError('');
+    try {
+      const file = await api.exportPresenterCsv(slug, pin, delimiter, 'certificates');
+      if (current !== revision.current) return;
+      const href = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = `شهادات-${slug}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(href), 30000);
+    } catch (e) {
+      if (current === revision.current) setError(e instanceof Error ? e.message : 'تعذّر إعداد كشف الشهادات.');
+    } finally {
+      if (current === revision.current) setPending(false);
     }
-    const href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    setFile({ csv, href });
-    return () => URL.revokeObjectURL(href);
-  }, [csv]);
-  if (!csv) return <p className="text-sm text-slate-600">يتاح كشف الأرقام عند إصدار أول شهادة سارية.</p>;
-  if (file?.csv !== csv) return <p role="status">جارٍ تجهيز الكشف…</p>;
+  }
+
   return (
-    <a
-      href={file.href}
-      download={`شهادات-${school.slug}.csv`}
-      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006c69] px-4 py-2 text-sm font-bold text-white"
-    >
-      <Download size={17} /> تنزيل كشف أرقام الشهادات CSV
-    </a>
+    <div className="max-w-full">
+      <button type="button" disabled={pending} onClick={download}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006c69] px-4 py-2 text-sm font-bold text-white hover:bg-teal-900 disabled:opacity-60">
+        <Download size={17} /> {pending ? 'جارٍ تحديث الكشف…' : 'تنزيل كشف أرقام الشهادات CSV'}
+      </button>
+      {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
+    </div>
   );
 }

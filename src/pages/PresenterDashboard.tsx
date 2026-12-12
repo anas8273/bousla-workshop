@@ -1,4 +1,7 @@
-import { durationLabel } from '../lib/durationLabel';
+import { parsePositiveMinutes } from '../../shared/analytics';
+import { certificateDateError, validDate } from '../../shared/certificates';
+import { CertificateRoster, SessionNotice } from '../components/CertificateRoster';
+import { durationLabel } from '../../shared/durationLabel';
 import { CertificateListDownload } from '../components/CertificateListDownload';
 import { IssuedCertificate } from '../components/IssuedCertificate';
 import React, { useEffect, useRef, useState } from 'react';
@@ -61,10 +64,19 @@ export const PresenterDashboard: React.FC = () => {
   const [confirmAttendance, setConfirmAttendance] = useState(false);
   const [certificateBusy, setCertificateBusy] = useState(false);
   const [tab, setTab] = useState<TabKey>('live');
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [tab]);
+  const reviewSession = useRef(false);
+  useEffect(() => {
+    if (tab === 'settings' && reviewSession.current) {
+      reviewSession.current = false;
+      const date = document.getElementById('setting-session_date');
+      date?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      date?.focus({ preventScroll: true });
+    } else window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [tab]);
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState<any>({});
+  const settingsBase = useRef<any>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
 
@@ -110,7 +122,15 @@ export const PresenterDashboard: React.FC = () => {
       if (id !== requestId.current) return;
       setOverview(data);
       setActionError(previous => previous === 'تعذّر تحديث البيانات. تعرض اللوحة آخر نسخة تم استلامها.' ? '' : previous);
-      if (!background) setSettingsForm(data.school);
+      if (!background || tab !== 'settings') {
+        const old = settingsBase.current;
+        setSettingsForm((draft: any) => {
+          if (!old || old.id !== data.school.id) return data.school;
+          return Object.fromEntries(Object.entries(data.school).map(([field, value]) =>
+            [field, draft[field] !== old[field] ? draft[field] : value]));
+        });
+        settingsBase.current = data.school;
+      }
       sessionStorage.setItem(`bousla_pin_${data.school.slug}`, activePin);
       setPin(activePin);
       if (isUnifiedEntry) {
@@ -134,6 +154,8 @@ export const PresenterDashboard: React.FC = () => {
     ++requestId.current;
     let active = true;
     setSchoolPreview(null);
+    settingsBase.current = null;
+    setViewCert('');
     if (!slug) {
       setOverview(null);
       setPin('');
@@ -170,16 +192,22 @@ export const PresenterDashboard: React.FC = () => {
 
   const loggedIn = Boolean(overview);
   useEffect(() => {
-    if (!slug || !pin || !loggedIn || tab !== 'live' || updatingSession || loading) return;
+    if (!slug || !pin || !loggedIn || (tab !== 'live' && tab !== 'certs') ||
+        updatingSession || loading || bulkBusy || certificateBusy) return;
     let inFlight = false;
-    const interval = window.setInterval(async () => {
+    const refresh = async () => {
       if (document.hidden || inFlight) return;
       inFlight = true;
-      await loadOverview(pin, slug, true);
-      inFlight = false;
-    }, 10000);
-    return () => window.clearInterval(interval);
-  }, [slug, pin, loggedIn, tab, updatingSession, loading]);
+      try { await loadOverview(pin, slug, true); } finally { inFlight = false; }
+    };
+    if (tab === 'certs') void refresh();
+    const interval = window.setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [slug, pin, loggedIn, tab, updatingSession, loading, bulkBusy, certificateBusy]);
 
   useEffect(() => {
     if (!slug) return;
@@ -234,19 +262,33 @@ export const PresenterDashboard: React.FC = () => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingSettings(true);
+    const minutes = parsePositiveMinutes(settingsForm.duration_minutes ?? '');
     setSettingsSavedMsg('');
+    if (!minutes) {
+      setActionError('أدخلي مدة الورشة كاملة بعدد صحيح من ١ إلى ٢٤٠ دقيقة.');
+      return;
+    }
+    const base = settingsBase.current;
+    const dateChanged = base.session_date !== settingsForm.session_date || minutes !== base.duration_minutes;
+    const session = settingsForm.session_date || 'دون تاريخ، وسيتوقف إصدار الشهادات الجديدة';
+    if (dateChanged && !base.is_demo && !window.confirm(
+      `ستُحفظ بيانات الورشة كاملة بتاريخ ${session} ومدة ${durationLabel(minutes)}. لن يتغيّر ما صدر من شهادات. هل تؤكدين الحفظ؟`
+    )) return;
+    setSavingSettings(true);
     setActionError('');
     try {
-      await api.updatePresenterSettings(slug, pin, {
-        workshop_title: settingsForm.workshop_title,
-        school_name: settingsForm.school_name,
-        presenter_name: settingsForm.presenter_name,
-        presenter_role: settingsForm.presenter_role,
-        principal_name: settingsForm.principal_name,
-        session_date: settingsForm.session_date,
-        duration_minutes: Number(settingsForm.duration_minutes) || 45,
-      });
+      const patch: Record<string, unknown> = {};
+      for (const key of ['school_name', 'workshop_title', 'presenter_name', 'presenter_role', 'principal_name', 'session_date']) {
+        if (settingsForm[key] !== base[key]) patch[key] = settingsForm[key];
+      }
+      if (minutes !== base.duration_minutes) patch.duration_minutes = minutes;
+      if (!Object.keys(patch).length) {
+        setSettingsSavedMsg('لا توجد تغييرات للحفظ.');
+        return;
+      }
+      const saved = await api.updatePresenterSettings(slug, pin, patch);
+      setSettingsForm(saved.school);
+      settingsBase.current = saved.school;
       await loadOverview(pin);
       setSettingsSavedMsg('تم حفظ هوية المدرسة وإعدادات الورشة بنجاح ✓');
       soundEngine.playSuccess();
@@ -443,13 +485,10 @@ export const PresenterDashboard: React.FC = () => {
   const confirmedCount = roster.filter((p: any) => p.attendance_status === 'confirmed').length;
 
   const isDemo = Boolean(school.is_demo);
-  const dateMs = Date.parse(school.session_date || '');
-  const needsDate = !isDemo && (!Number.isFinite(dateMs) || new Date(dateMs).toISOString().slice(0, 10) !== school.session_date);
-  const riyadhToday = new Intl.DateTimeFormat('sv-SE', {
-    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Riyadh',
-  }).format(new Date());
-  const futureDate = !isDemo && !needsDate && school.session_date > riyadhToday;
-  const dateBlocked = needsDate || futureDate;
+  const serverTime = Date.parse(lastUpdatedAt) || Date.now();
+  const dateBlocked = Boolean(certificateDateError(school, serverTime));
+  const needsDate = !isDemo && !validDate(school.session_date);
+  const futureDate = dateBlocked && !needsDate;
   const closingLocked = school.mode === 'live' && school.active_stage !== 'certificate';
   const proofAllowed = !dateBlocked && confirmedCount > 0;
 
@@ -742,6 +781,7 @@ ${shareUrl}
                 week_plan: roster.filter((r: any) => r.savedStations?.includes('week_plan')).length,
               };
               const funnelSteps = [
+                { key: 'warmup', label: 'التهيئة', count: roster.filter((p: any) => p.warmup_challenge?.trim()).length, color: '#0D9488' },
                 { key: 'pre', label: 'القياس القبلي', count: impact.preCount || 0, color: '#2553EB' },
                 { key: 'goal', label: '١. حددي الوجهة', count: sc.goal || 0, color: '#1D4ED8' },
                 { key: 'priority', label: '٢. الأولويات', count: sc.priority || 0, color: '#0284C7' },
@@ -846,7 +886,7 @@ ${shareUrl}
                     >
                       <div>
                         <span className="text-[11px] font-bold text-[#0D9488]">
-                          المرحلة {i + 1} • {STAGE_META[st].minutes} د
+                          {st === 'certificate' ? 'الختام' : `الخطوة ${i + 1}`} • {durationLabel(STAGE_META[st].minutes)}
                         </span>
                         <p className="text-sm font-bold text-[#0F1D4A]">{STAGE_META[st].title}</p>
                       </div>
@@ -1042,6 +1082,10 @@ ${shareUrl}
                                   type="button"
                                   disabled={savingEdit || editName.trim().length < 2}
                                   onClick={async () => {
+                                    if (p.certificate && editStatus !== 'confirmed' &&
+                                      !window.confirm('تغيير حالة الحضور يلغي الشهادة السارية. هل تريدين المتابعة؟')) return;
+                                    if (p.certificate && editStatus === 'confirmed' && editName.trim() !== p.display_name &&
+                                      !window.confirm('تصحيح الاسم يلغي رقم الشهادة السابق ويصدر رقمًا جديدًا. هل تريدين المتابعة؟')) return;
                                     setSavingEdit(true);
                                     setActionError('');
                                     try {
@@ -1094,7 +1138,7 @@ ${shareUrl}
                                   }}
                                   className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700"
                                 >
-                                  تأكيد الحذف
+                                  {p.certificate ? 'تأكيد حذف المشاركة وشهادتها' : 'تأكيد الحذف'}
                                 </button>
                                 <button
                                   type="button"
@@ -1445,16 +1489,19 @@ ${shareUrl}
 
         {/* ==================== TAB 4: CERTIFICATES ==================== */}
         {tab === 'certs' && (
-          <div className="space-y-6">
-            <div className="studio-card rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-4">
+            <SessionNotice school={school} roster={roster} now={serverTime}
+              edit={() => { reviewSession.current = true; setTab('settings'); }} />
+            <div className="studio-card rounded-3xl p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold text-[#0F1D4A]">سياسة إصدار شهادات الحضور</h2>
                 <p className="text-xs text-[#526591]">
-                  {isDemo ? 'تتطلب الشهادة التجريبية إكمال الخطوات الثماني، ويُراعى اختيارك للإصدار التلقائي أو اليدوي.' : 'يتطلب الإصدار إكمال الخطوات الثماني واعتماد الحضور وحلول تاريخ اللقاء. تظهر الشهادة تلقائيًا للمشاركة في الوضع الذاتي، وتصدرينها هنا في الوضع اليدوي.'}
+                  {isDemo ? 'تتطلب الشهادة التجريبية إكمال الخطوات الثماني.' : 'يتطلب الإصدار إكمال الخطوات الثماني واعتماد الحضور وحلول تاريخ اللقاء.'}
+                  {school.cert_policy === 'auto' ? ' تظهر الشهادة تلقائيًا للمشاركة المستحقة عند فتح الختام.' : ' أصدري الشهادات يدويًا من هذه الصفحة.'}
                   {closingLocked && ' افتحي الختام للسماح بالإصدار.'}
                 </p>
               </div>
-              <div className="flex rounded-2xl bg-[#EEF4FF] p-1">
+              <div className="grid w-full grid-cols-2 rounded-2xl bg-[#EEF4FF] p-1 sm:flex sm:w-auto">
                 <button
                   type="button"
                   disabled={updatingSession || school.cert_policy === 'auto'}
@@ -1480,12 +1527,12 @@ ${shareUrl}
               </div>
             </div>
 
-            <div className="studio-card rounded-3xl p-6 space-y-4">
+            <div className="studio-card rounded-3xl p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-base font-bold text-[#0F1D4A]">حالة الشهادات</h3>
-                <CertificateListDownload school={school} roster={roster} delimiter={csvDelimiter} />
-                {futureDate && <p className="text-xs font-semibold text-amber-900">يتاح الإصدار في تاريخ انعقاد الورشة بتوقيت الرياض.</p>}
-                {needsDate && <button type="button" onClick={() => setTab('settings')} className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">أضيفي تاريخ انعقاد الورشة لتفعيل الإصدار</button>}
+                {roster.some((p: any) => p.certificate)
+                  ? <CertificateListDownload slug={school.slug} pin={pin} delimiter={csvDelimiter} />
+                  : <p className="text-sm text-slate-600">يتاح كشف الأرقام عند إصدار أول شهادة سارية.</p>}
                 {confirmedWithoutCertCount > 0 && (
                   <button
                     type="button"
@@ -1503,93 +1550,100 @@ ${shareUrl}
                   {bulkMsg}
                 </div>
               )}
-              {roster.length === 0 ? (
-                <p className="text-sm text-[#526591]">لا توجد مشاركات بعد.</p>
-              ) : (
-                roster.map((p: any) => (
-                  <div
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE5F2] bg-white p-4"
-                  >
-                    <div>
-                      <p className="font-bold text-[#0F1D4A]">{p.display_name}</p>
-                      <p className="text-xs text-[#526591]">
-                        {p.certificate
-                          ? `سارية (إصدار ${p.certificate.version || 1}) • رمز التحقق: ${p.certificate.verify_code}`
-                          : p.has_certificate_history ? 'الشهادة السابقة ملغاة'
-                          : !p.workshop_complete ? 'بانتظار إكمال الورشة' : 'لم تصدر بعد'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {p.certificate ? (
-                        <>
-                          <button type="button" aria-expanded={viewCert === p.certificate.id}
-                            className="rounded-xl bg-teal-700 px-3 py-2 text-sm font-bold text-white"
-                            onClick={() => setViewCert(viewCert === p.certificate.id ? '' : p.certificate.id)}>
-                            {viewCert === p.certificate.id ? 'إغلاق الشهادة' : 'عرض وتنزيل'}
-                          </button>
-                          <Link
-                            to={`/verify/${p.certificate.verify_code}`}
-                            target="_blank"
-                            className="rounded-xl border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-[#F0FDFA]"
-                          >
-                            فتح التحقق
-                          </Link>
+              <CertificateRoster key={school.id} roster={roster}>
+                {(p) => {
+                  const cert = p.certificate;
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE5F2] bg-white p-4"
+                    >
+                      <div>
+                        <p className="break-words font-bold text-[#0F1D4A]">{p.display_name}</p>
+                        <p className="text-sm text-[#46597b]">
+                          {cert
+                            ? `سارية (إصدار ${cert.version || 1}) • رمز التحقق: ${cert.verify_code}`
+                            : p.has_certificate_history ? 'الشهادة السابقة ملغاة'
+                            : p.attendance_status === 'absent' ? 'لم يثبت حضورها'
+                            : !p.workshop_complete ? 'بانتظار إكمال الورشة'
+                            : p.attendance_status === 'pending' ? 'أكملت الورشة وبانتظار اعتماد الحضور'
+                            : dateBlocked ? 'اكتملت الخطوات واعتمد الحضور. بانتظار تاريخ اللقاء.'
+                            : closingLocked ? 'اكتملت الخطوات واعتمد الحضور. بانتظار فتح الختام.'
+                            : 'اكتملت الخطوات واعتمد الحضور'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {cert ? (
+                          <>
+                            <button type="button" aria-expanded={viewCert === cert.id}
+                              className="rounded-xl bg-teal-700 px-3 py-2 text-sm font-bold text-white"
+                              onClick={() => setViewCert(viewCert === cert.id ? '' : cert.id)}>
+                              {viewCert === cert.id ? 'إغلاق الشهادة' : 'عرض وتنزيل'}
+                            </button>
+                            <Link
+                              to={`/verify/${cert.verify_code}`}
+                              target="_blank"
+                              className="rounded-xl border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-[#F0FDFA]"
+                            >
+                              فتح التحقق
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`سيُلغى الرقم ${cert.verify_code} وتصدر شهادة جديدة باسم ${p.display_name}. هل تريدين إعادة الإصدار؟`)) return;
+                                setActionError('');
+                                try {
+                                  setCertificateBusy(true);
+                                  await api.revokeCertificate(slug, pin, cert.id, {
+                                    reason: 'إعادة إصدار من لوحة المدرّبة',
+                                    reissue: true,
+                                  });
+                                  await loadOverview(pin);
+                                  setBulkMsg(`تم إلغاء الإصدار السابق وإصدار نسخة جديدة لـ ${p.display_name} ✓`);
+                                  soundEngine.playTick();
+                                } catch (err: any) {
+                                  setActionError(err?.message || 'تعذر إعادة إصدار الشهادة.');
+                                } finally { setCertificateBusy(false); }
+                              }}
+                              disabled={p.attendance_status !== 'confirmed' || certificateBusy || bulkBusy}
+                              className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>إعادة إصدار</span>
+                            </button>
+                          </>
+                        ) : (
                           <button
                             type="button"
                             onClick={async () => {
-                              if (!window.confirm(`سيُلغى الرقم ${p.certificate.verify_code} وتصدر شهادة جديدة باسم ${p.display_name}. هل تريدين إعادة الإصدار؟`)) return;
                               setActionError('');
                               try {
                                 setCertificateBusy(true);
-                                await api.revokeCertificate(slug, pin, p.certificate.id, {
-                                  reason: 'إعادة إصدار من لوحة المدرّبة',
-                                  reissue: true,
-                                });
+                                if (p.attendance_status === 'absent' && !window.confirm(`لم يثبت حضور ${p.display_name}. هل راجعتِ السجل وتريدين تأكيد حضورها وإصدار شهادة؟`)) return;
+                                if (p.has_certificate_history && !window.confirm(`سبق إلغاء شهادة ${p.display_name}. هل تريدين اعتماد الحضور وإصدار رقم جديد؟`)) return;
+                                await api.updatePresenterParticipant(slug, pin, p.id, { attendanceStatus: 'confirmed', issueCertificate: true });
                                 await loadOverview(pin);
-                                setBulkMsg(`تم إلغاء الإصدار السابق وإصدار نسخة جديدة لـ ${p.display_name} ✓`);
-                                soundEngine.playTick();
+                                soundEngine.playSuccess();
                               } catch (err: any) {
-                                setActionError(err?.message || 'تعذر إعادة إصدار الشهادة.');
+                                setActionError(err?.message || 'تعذر إصدار الشهادة للمشاركة.');
                               } finally { setCertificateBusy(false); }
                             }}
-                            disabled={dateBlocked || certificateBusy || bulkBusy}
-                            className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                            disabled={!p.workshop_complete || closingLocked || dateBlocked || certificateBusy || bulkBusy}
+                            className="min-h-11 rounded-xl bg-[#2553EB] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#1D44C8] disabled:cursor-default disabled:bg-slate-100 disabled:text-slate-600"
                           >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>إعادة إصدار</span>
+                            {!p.workshop_complete ? 'لم تكتمل الخطوات' : closingLocked ? 'بانتظار الختام' : dateBlocked ? 'بانتظار تاريخ اللقاء' : p.attendance_status === 'confirmed' ? 'إصدار شهادة الحضور' : 'تأكيد الحضور وإصدار الشهادة'}
                           </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setActionError('');
-                            try {
-                              setCertificateBusy(true);
-                              if (p.has_certificate_history && !window.confirm(`سبق إلغاء شهادة ${p.display_name}. هل تريدين اعتماد الحضور وإصدار رقم جديد؟`)) return;
-                              await api.updatePresenterParticipant(slug, pin, p.id, { attendanceStatus: 'confirmed', issueCertificate: true });
-                              await loadOverview(pin);
-                              soundEngine.playSuccess();
-                            } catch (err: any) {
-                              setActionError(err?.message || 'تعذر إصدار الشهادة للمشاركة.');
-                            } finally { setCertificateBusy(false); }
-                          }}
-                          disabled={!p.workshop_complete || closingLocked || dateBlocked || certificateBusy || bulkBusy}
-                          className="min-h-11 rounded-xl bg-[#2553EB] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#1D44C8] disabled:cursor-default disabled:bg-slate-100 disabled:text-slate-600"
-                        >
-                          {!p.workshop_complete ? 'لم تكتمل الخطوات' : closingLocked ? 'بانتظار الختام' : p.attendance_status === 'confirmed' ? 'إصدار شهادة الحضور' : 'تأكيد الحضور وإصدار الشهادة'}
-                        </button>
+                        )}
+                      </div>
+                      {cert && viewCert === cert.id && (
+                        <div className="w-full">
+                          <IssuedCertificate school={school} certificate={cert}/>
+                        </div>
                       )}
                     </div>
-                    {p.certificate && viewCert === p.certificate.id && (
-                      <div className="w-full">
-                        <IssuedCertificate school={school} certificate={p.certificate}/>
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
+                  );
+                }}
+              </CertificateRoster>
             </div>
           </div>
         )}
@@ -1908,9 +1962,7 @@ ${shareUrl}
                 <div>
                   <label htmlFor="setting-duration_minutes" className="block text-xs font-bold text-[#526591]">المدة الفعلية (بالدقائق)</label>
                   <input
-                    type="number"
-                    min={1}
-                    max={240}
+                    type="text" inputMode="numeric" dir="ltr"
                     id="setting-duration_minutes" required
                     value={settingsForm.duration_minutes ?? ''}
                     onChange={(e) => setSettingsForm({ ...settingsForm, duration_minutes: e.target.value })}
@@ -1918,8 +1970,9 @@ ${shareUrl}
                   />
                 </div>
               </div>
+              <p className="text-sm text-slate-700">سجّلي مدة الورشة كاملة بالدقائق. تظهر هذه البيانات على الشهادات الجديدة فقط.</p>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs font-bold text-emerald-700">{settingsSavedMsg}</span>
+                <span className="text-xs font-bold text-emerald-700" role="status">{settingsSavedMsg}</span>
                 <button
                   type="submit"
                   disabled={savingSettings}

@@ -1,3 +1,5 @@
+import { durationLabel } from '../../shared/durationLabel';
+import { parsePositiveMinutes } from '../../shared/analytics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -56,7 +58,7 @@ interface CreateFormState {
   join_code: string;
   presenter_pin: string;
   session_date: string;
-  duration_minutes: number;
+  duration_minutes: number | string;
 }
 
 interface EditFormState {
@@ -66,7 +68,7 @@ interface EditFormState {
   presenter_email: string;
   principal_name: string;
   session_date: string;
-  duration_minutes: number;
+  duration_minutes: number | string;
   presenter_pin: string;
   cert_policy: CertPolicy;
   mode: WorkshopMode;
@@ -312,7 +314,7 @@ export const OwnerDashboard: React.FC = () => {
     const schoolName = createForm.school_name.trim();
     const presenterName = createForm.presenter_name.trim();
     const presenterEmail = createForm.presenter_email.trim();
-    const duration = Number(createForm.duration_minutes) || 45;
+    const duration = parsePositiveMinutes(createForm.duration_minutes);
 
     if (!schoolName) {
       setCreateError('يرجى إدخال اسم المدرسة.');
@@ -326,7 +328,7 @@ export const OwnerDashboard: React.FC = () => {
       setCreateError('صيغة بريد المدرّبة غير صحيحة.');
       return;
     }
-    if (!Number.isInteger(duration) || duration < 1 || duration > 240) {
+    if (duration === null || duration < 1) {
       setCreateError('مدة الورشة يجب أن تكون بين 1 و240 دقيقة.');
       return;
     }
@@ -368,7 +370,7 @@ export const OwnerDashboard: React.FC = () => {
       presenter_email: school.presenter_email || '',
       principal_name: school.principal_name || '',
       session_date: school.session_date || '',
-      duration_minutes: school.duration_minutes || 45,
+      duration_minutes: school.duration_minutes ?? '',
       presenter_pin: school.presenter_pin || '',
       cert_policy: school.cert_policy || 'manual',
       mode: school.mode || 'open',
@@ -384,7 +386,7 @@ export const OwnerDashboard: React.FC = () => {
     const schoolName = editForm.school_name.trim();
     const presenterName = editForm.presenter_name.trim();
     const presenterEmail = editForm.presenter_email.trim();
-    const duration = Number(editForm.duration_minutes) || 45;
+    const duration = parsePositiveMinutes(editForm.duration_minutes);
 
     if (!schoolName) {
       setEditError('اسم المدرسة مطلوب.');
@@ -398,7 +400,7 @@ export const OwnerDashboard: React.FC = () => {
       setEditError('صيغة بريد المدرّبة غير صحيحة.');
       return;
     }
-    if (!Number.isInteger(duration) || duration < 1 || duration > 240) {
+    if (duration === null || duration < 1) {
       setEditError('مدة الورشة يجب أن تكون بين 1 و240 دقيقة.');
       return;
     }
@@ -807,7 +809,7 @@ export const OwnerDashboard: React.FC = () => {
                         )}
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5 text-[#7C90B8]" />
-                          {s.duration_minutes || 45} دقيقة
+                          {durationLabel(s.duration_minutes)}
                         </span>
                         <span>الوضع: {s.mode === 'live' ? 'مباشر متزامن' : 'مفتوح'}</span>
                         <span>الشهادات: {s.cert_policy === 'manual' ? 'اعتماد يدوي' : 'إصدار تلقائي'}</span>
@@ -1074,19 +1076,16 @@ export const OwnerDashboard: React.FC = () => {
                     id="create-session-date" type="date"
                     value={createForm.session_date}
                     onChange={(e) => setCreateForm({ ...createForm, session_date: e.target.value })}
-                    placeholder="1447/10/15"
                     className="luxury-input mt-1 w-full rounded-xl px-3 py-2.5 text-sm"
                   />
                 </div>
                 <div>
                   <label htmlFor="create-duration-minutes" className="block text-xs font-bold text-[#526591]">المدة (دقيقة)</label>
                   <input
-                    id="create-duration-minutes" type="number"
-                    min={1}
-                    max={240}
+                    id="create-duration-minutes" type="text" required inputMode="numeric" dir="ltr"
                     value={createForm.duration_minutes}
                     onChange={(e) =>
-                      setCreateForm({ ...createForm, duration_minutes: Number(e.target.value) || 45 })
+                      setCreateForm({ ...createForm, duration_minutes: e.target.value })
                     }
                     className="luxury-input mt-1 w-full rounded-xl px-3 py-2.5 text-sm font-mono"
                   />
@@ -1233,12 +1232,10 @@ export const OwnerDashboard: React.FC = () => {
                 <div>
                   <label htmlFor="edit-duration-minutes" className="block text-xs font-bold text-[#526591]">المدة (دقيقة)</label>
                   <input
-                    id="edit-duration-minutes" type="number"
-                    min={1}
-                    max={240}
+                    id="edit-duration-minutes" type="text" required inputMode="numeric" dir="ltr"
                     value={editForm.duration_minutes}
                     onChange={(e) =>
-                      setEditForm({ ...editForm, duration_minutes: Number(e.target.value) || 45 })
+                      setEditForm({ ...editForm, duration_minutes: e.target.value })
                     }
                     className="luxury-input mt-1 w-full rounded-xl px-3 py-2.5 text-sm font-mono"
                   />

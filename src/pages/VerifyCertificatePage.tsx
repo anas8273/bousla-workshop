@@ -1,4 +1,4 @@
-import { durationLabel } from '../lib/durationLabel';
+import { durationLabel } from '../../shared/durationLabel';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { CheckCircle2, XCircle, ShieldCheck, ArrowRight } from 'lucide-react';
@@ -105,7 +105,7 @@ export const VerifyCertificatePage: React.FC = () => {
                 </div>
               )}
               <div className="flex justify-between gap-2">
-                <span className="text-[#526591]">مدة الورشة المخططة:</span>
+                <span className="text-[#526591]">{result.type === 'execution_proof' ? 'المدة الفعلية' : 'مدة الورشة'}</span>
                 <strong className="text-[#0F1D4A]">{durationLabel(result.certificate.duration_minutes)}</strong>
               </div>
               {result.type === 'execution_proof' && typeof result.certificate.approved_attendance_count === 'number' && (
