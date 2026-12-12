@@ -1911,8 +1911,8 @@ app.get('/s/:slug', async (c) => {
     ? `${school.workshop_title} — ${school.school_name}`
     : 'البوصلة التربوية: أسرار إدارة الوقت والصف';
   const ogDesc = school
-    ? `ورشة تفاعلية قصيرة (${durationLabel(school.duration_minutes)}) • ${school.presenter_role}: أ. ${school.presenter_name} • تتضمن قياس الأثر، بوصلة حصتي، وشهادة حضور بـ QR.`
-    : 'ورشة تفاعلية قصيرة للمعلمات تتضمن قياس الأثر وشهادة حضور بـ QR.';
+    ? `ورشة تفاعلية (${durationLabel(school.duration_minutes)}) • ${school.presenter_role}: أ. ${school.presenter_name} • تتضمن قياس الأثر، بوصلة حصتي، وشهادة حضور بـ QR.`
+    : 'ورشة تفاعلية للمعلمات تتضمن قياس الأثر وشهادة حضور بـ QR.';
 
   html = html
     .replace(/(<meta property="og:image:width" content=")\d+"/, (_, prefix) => prefix + '1344"')

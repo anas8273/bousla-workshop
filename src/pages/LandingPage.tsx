@@ -133,7 +133,6 @@ export const LandingPage: React.FC = () => {
           title="البوصلة التربوية"
           subtitle="أسرار إدارة الوقت والصف"
           isDemo={false}
-          durationMinutes={45}
           onEnter={enterLobby}
         />
         <PublicPlatformFooter flushTop />
@@ -199,7 +198,7 @@ export const LandingPage: React.FC = () => {
             >
               <div className="inline-flex items-center gap-2 rounded-full border border-[#0D9488]/25 bg-[#F0FDFA] px-3.5 py-1.5 text-xs font-bold text-[#0F766E]">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                <span>ورشة للمعلمات · ٤٥ دقيقة</span>
+                <span>ورشة تفاعلية للمعلمات</span>
               </div>
 
               <h1 ref={lobbyTitle} tabIndex={-1} className="text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.4] tracking-tight text-[#0F1D4A]">

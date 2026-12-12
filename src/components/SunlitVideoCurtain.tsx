@@ -130,7 +130,7 @@ export const SunlitVideoCurtain: React.FC<SunlitVideoCurtainProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2553EB]/25 bg-white/92 px-3.5 py-1.5 text-xs font-bold text-[#2553EB] shadow-sm">
               <Sparkles className="h-3.5 w-3.5 text-amber-500" />
               <span>
-                {isDemo ? 'نسخة تجريبية للمعاينة' : `ورشة تفاعلية قصيرة • ${durationLabel(durationMinutes)}`}
+                {isDemo ? 'نسخة تجريبية للمعاينة' : schoolSlug ? `ورشة تفاعلية • ${durationLabel(durationMinutes)}` : 'ورشة تفاعلية للمعلمات'}
               </span>
             </span>
             {schoolSlug && (

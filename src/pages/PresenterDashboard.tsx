@@ -587,7 +587,7 @@ export const PresenterDashboard: React.FC = () => {
     }
   };
 
-  const whatsappInviteText = `✨ دعوة لحضور ورشة تفاعلية قصيرة ✨
+  const whatsappInviteText = `✨ دعوة لحضور ورشة تفاعلية ✨
 📌 *${school.workshop_title}*
 🏫 ${school.school_name}
 👩‍🏫 ${school.presenter_role}: أ. ${school.presenter_name}
@@ -1989,7 +1989,7 @@ ${shareUrl}
 
             {/* 45-Minute Presenter Guide */}
             <div className="no-print studio-card rounded-3xl p-6">
-              <h2 className="text-lg font-bold text-[#0F1D4A] mb-4">دليل المدرّبة لإدارة الـ ٤٥ دقيقة</h2>
+              <h2 className="text-lg font-bold text-[#0F1D4A] mb-4">نموذج تطبيقي لورشة مدتها ٤٥ دقيقة</h2>
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {PRESENTER_GUIDE_TIMELINE.map((item) => (
                   <div key={item.stage} className="rounded-2xl border border-[#DCE5F2] bg-[#F8FBFF] p-3.5">
