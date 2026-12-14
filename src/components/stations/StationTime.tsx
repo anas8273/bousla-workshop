@@ -1,5 +1,5 @@
 import { useDraftState } from '../../lib/workshopDraft';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Clock, Zap, Plus, Minus, CheckCircle2, ArrowLeft, AlertTriangle, RotateCcw, Sparkles } from 'lucide-react';
 import { DEFAULT_TIME_SEGMENTS } from '../../../shared/workshopContent';
@@ -177,7 +177,16 @@ export const StationTime: React.FC<StationTimeProps> = ({ initialData, onSave })
     setEmergencyTriggered(false);
   };
 
+  const [isPresetReason, setIsPresetReason] = useState(false);
+
   const dynamicRationales = buildDynamicRationales(initialSnapshot, segments);
+
+  useEffect(() => {
+    if (isPresetReason && adjustmentReason.trim() && !dynamicRationales.includes(adjustmentReason.trim())) {
+      setAdjustmentReason('');
+      setIsPresetReason(false);
+    }
+  }, [isPresetReason, adjustmentReason, dynamicRationales]);
 
   const hasReason = adjustmentReason.trim().length >= 5;
 
@@ -343,7 +352,17 @@ export const StationTime: React.FC<StationTimeProps> = ({ initialData, onSave })
                       : 'bg-rose-100 text-rose-800 animate-pulse'
                   }`}
                 >
-                  {inputError || invalidSegment ? 'راجعي الدقائق المدخلة' : isBalanced ? 'متوازنة حسابيًا ✓' : diff > 0 ? `متبقي ${diff} د` : `تجاوز +${Math.abs(diff)} د`}
+                  {inputError || invalidSegment
+                    ? 'راجعي الدقائق المدخلة'
+                    : isBalanced
+                    ? 'متوازنة حسابيًا ✓'
+                    : diff > 0
+                    ? `متبقي ${diff} د`
+                    : Math.abs(diff) === 1
+                    ? 'تجاوزتِ المدة بدقيقة واحدة'
+                    : Math.abs(diff) === 2
+                    ? 'تجاوزتِ المدة بدقيقتين'
+                    : `تجاوزتِ المدة بـ ${Math.abs(diff)} دقائق`}
                 </span>
               </div>
             </div>
@@ -408,6 +427,7 @@ export const StationTime: React.FC<StationTimeProps> = ({ initialData, onSave })
                 onClick={() => {
                   soundEngine.playTick();
                   setAdjustmentReason(preset);
+                  setIsPresetReason(true);
                   setSaveError('');
                 }}
                 className={`rounded-xl border px-3 py-2 text-right text-xs font-bold transition ${
@@ -425,6 +445,7 @@ export const StationTime: React.FC<StationTimeProps> = ({ initialData, onSave })
             value={adjustmentReason}
             onChange={(e) => {
               setAdjustmentReason(e.target.value);
+              setIsPresetReason(false);
               setSaveError('');
             }}
             placeholder="أو اكتبي تفسيرك الخاص هنا..."

@@ -9,6 +9,7 @@ import type {
   PriorityStationData,
   TimeStationData,
   WeekPlanData,
+  WorkshopStage,
 } from '../../shared/types';
 import { getWeekPlanError } from '../../shared/stationRules';
 import { api } from '../lib/api';
@@ -24,6 +25,7 @@ interface MyCompassExportProps {
     nextAdjustment: string;
   }) => Promise<void>;
   onGoToCertificate: () => void;
+  onNavigateStage?: (stage: WorkshopStage) => void;
 }
 
 function safeParse<T>(json?: string): Partial<T> {
@@ -40,6 +42,7 @@ export const MyCompassExport: React.FC<MyCompassExportProps> = ({
   onSaveWeekPlan,
   onSubmitFollowup,
   onGoToCertificate,
+  onNavigateStage,
 }) => {
   const goal = safeParse<GoalStationData>(bundle.products.goal?.data_json);
   const priority = safeParse<PriorityStationData>(bundle.products.priority?.data_json);
@@ -47,7 +50,7 @@ export const MyCompassExport: React.FC<MyCompassExportProps> = ({
   const classroom = safeParse<ClassroomStationData>(bundle.products.classroom?.data_json);
   const existingWeek = safeParse<WeekPlanData>(bundle.products.week_plan?.data_json);
 
-  const coreStations = [
+  const coreStations: { key: WorkshopStage; title: string; saved: boolean }[] = [
     { key: 'goal', title: 'المحطة ١: حددي الوجهة', saved: bundle.products.goal?.status === 'saved' },
     { key: 'priority', title: 'المحطة ٢: اختاري الأولويات', saved: bundle.products.priority?.status === 'saved' },
     { key: 'time', title: 'المحطة ٣: صمّمي زمن الحصة', saved: bundle.products.time?.status === 'saved' },
@@ -162,8 +165,15 @@ export const MyCompassExport: React.FC<MyCompassExportProps> = ({
               <span>غير محفوظ بعد: {missingStations.map((m) => m.title).join(' • ')}</span>
               <button
                 type="button"
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                className="rounded-lg bg-amber-600 px-3 py-1 text-white hover:bg-amber-700"
+                onClick={() => {
+                  soundEngine.playTick();
+                  if (onNavigateStage) {
+                    onNavigateStage(missingStations[0].key);
+                  } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                className="rounded-lg bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 transition"
               >
                 أقرب محطة غير محفوظة: {missingStations[0].title}
               </button>

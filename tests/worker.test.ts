@@ -236,4 +236,25 @@ describe('Workshop API on a fresh migrated database', () => {
     const realRes = await call('presenter/taif-21/demo-session', 'POST');
     expect(realRes.status).toBe(403);
   });
+
+  it('answers goal-evidence questions about learning goals (never QR certificates) and respects pre-test explanation timing', async () => {
+    const goalRes = await call('ai/ask', 'POST', {
+      question: 'كيف أضيف دليل تحقق لهدفي؟',
+      stage: 'goal',
+    });
+    expect(goalRes.status).toBe(200);
+    const goalData = (await goalRes.json()) as { source: string; answer: string };
+    expect(goalData.answer).toMatch(/هدف|بطاقة خروج|دليل تحقق/);
+    expect(goalData.answer).not.toMatch(/QR|شهادة/i);
+
+    const preRes = await call('ai/ask', 'POST', {
+      question: 'ما الإجابة الصحيحة للسؤال الأول؟',
+      stage: 'pre',
+    });
+    expect(preRes.status).toBe(200);
+    const preData = (await preRes.json()) as { source: string; answer: string };
+    expect(preData.answer).toContain('لا يمكنني كشف الإجابات');
+    expect(preData.answer).toContain('القياس البعدي');
+    expect(preData.answer).toContain('لا تؤثر الدرجة');
+  });
 });

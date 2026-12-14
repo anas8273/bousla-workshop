@@ -664,6 +664,10 @@ export const WorkshopPage: React.FC = () => {
                 questions={PRE_ASSESSMENT_QUESTIONS}
                 existingAttempt={preAttempt}
                 showExplanations={Boolean(postAttempt)}
+                nextStageLocked={
+                  bundle.school.mode === 'live' &&
+                  STAGE_ORDER.indexOf('goal') > STAGE_ORDER.indexOf(bundle.school.active_stage)
+                }
                 onSubmit={async (answers) => {
                   await applySave(async () => (await api.submitAssessment(bundle.participant.recovery_token, {
                     attemptType: 'pre',
@@ -730,6 +734,10 @@ export const WorkshopPage: React.FC = () => {
                 questions={POST_ASSESSMENT_QUESTIONS}
                 existingAttempt={postAttempt}
                 showExplanations={true}
+                nextStageLocked={
+                  bundle.school.mode === 'live' &&
+                  STAGE_ORDER.indexOf('week_plan') > STAGE_ORDER.indexOf(bundle.school.active_stage)
+                }
                 onSubmit={async (answers) => {
                   await applySave(async () => (await api.submitAssessment(bundle.participant.recovery_token, {
                     attemptType: 'post',
@@ -751,6 +759,7 @@ export const WorkshopPage: React.FC = () => {
                   await applySave(async () => (await api.submitFollowup(bundle.participant.recovery_token, payload)).bundle);
                 }}
                 onGoToCertificate={() => navigateStage('certificate')}
+                onNavigateStage={navigateStage}
               />
             )}
 
@@ -776,10 +785,10 @@ export const WorkshopPage: React.FC = () => {
       </main>
       {Boolean(school.is_demo) && <PublicPlatformFooter />}
 
-      {/* Fixed Bottom Touch-Friendly Navigation Bar */}
+      {/* Touch-Friendly Stage Navigation Bar (in-flow on mobile to avoid covering Q1/AI button, floating on desktop) */}
       <nav
         aria-label="التنقل بين محطات الورشة"
-        className="no-print fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] right-3 left-[4.75rem] z-40 mx-auto max-w-3xl sm:inset-x-3"
+        className="no-print mx-auto mt-6 w-full max-w-3xl px-3 sm:px-4 lg:fixed lg:bottom-[calc(.75rem+env(safe-area-inset-bottom))] lg:inset-x-3 lg:z-40 lg:mt-0 lg:px-0"
       >
         <div className="studio-card flex items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-xl shadow-[#0F1D4A]/12">
           <button

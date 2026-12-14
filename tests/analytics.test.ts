@@ -5,7 +5,11 @@ import {
   parsePositiveMinutes,
   sanitizeCsvCell,
 } from '../shared/analytics';
-import { STAGE_ORDER } from '../shared/workshopContent';
+import {
+  POST_ASSESSMENT_QUESTIONS,
+  PRE_ASSESSMENT_QUESTIONS,
+  STAGE_ORDER,
+} from '../shared/workshopContent';
 import {
   extractRefineResult,
   getGeminiApiKeys,
@@ -366,5 +370,41 @@ describe('Bousla Impact Measurement & Analytics Rules', () => {
     expect(byAxis.time).toMatchObject({ preCorrectCount: 1, postCorrectCount: 2, prePercent: 50, postPercent: 100, diff: 50 });
     // classroom: pre 0/2 (0%), post 1/2 (50%), diff +50
     expect(byAxis.classroom).toMatchObject({ preCorrectCount: 0, postCorrectCount: 1, prePercent: 0, postPercent: 50, diff: 50 });
+  });
+
+  it('verifies every time-plan option in A5 and B5 sums to exactly 45 minutes and only the correctKey satisfies all constraints', () => {
+    const a5 = PRE_ASSESSMENT_QUESTIONS.find((q) => q.id === 'A5');
+    const b5 = POST_ASSESSMENT_QUESTIONS.find((q) => q.id === 'B5');
+    expect(a5?.tableData?.rows).toHaveLength(4);
+    expect(b5?.tableData?.rows).toHaveLength(4);
+
+    const parseRow = (row: string[]) =>
+      row.slice(1).map((cell) => {
+        const val = parsePositiveMinutes(cell);
+        expect(val).not.toBeNull();
+        return val as number;
+      });
+
+    // A5 constraints: total 45, independent >= 12 (idx 3), assessment >= 5 (idx 4), transitions >= 3 (idx 5), buffer >= 3 (idx 6)
+    const a5PassingKeys: string[] = [];
+    for (const row of a5!.tableData!.rows) {
+      const nums = parseRow(row);
+      expect(nums.reduce((acc, n) => acc + n, 0)).toBe(45);
+      if (nums[3] >= 12 && nums[4] >= 5 && nums[5] >= 3 && nums[6] >= 3) {
+        a5PassingKeys.push(row[0]);
+      }
+    }
+    expect(a5PassingKeys).toEqual([a5!.correctKey]);
+
+    // B5 constraints: total 45, modeling <= 10 (idx 1), practice >= 20 (idx 2), assessment >= 6 (idx 3), transitions >= 3 (idx 4)
+    const b5PassingKeys: string[] = [];
+    for (const row of b5!.tableData!.rows) {
+      const nums = parseRow(row);
+      expect(nums.reduce((acc, n) => acc + n, 0)).toBe(45);
+      if (nums[1] <= 10 && nums[2] >= 20 && nums[3] >= 6 && nums[4] >= 3) {
+        b5PassingKeys.push(row[0]);
+      }
+    }
+    expect(b5PassingKeys).toEqual([b5!.correctKey]);
   });
 });
